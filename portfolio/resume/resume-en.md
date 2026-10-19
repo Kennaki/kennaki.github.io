@@ -32,7 +32,7 @@ Feb 2020 — Mar 2022 · iOS Engineer / Device Feature Modularization Project Le
 Tuya Smart (Oct 2018–Jan 2020): commercial SDKs, Wi-Fi provisioning, ODM customization and CI/CD; Tuya and Huami work spans Bluetooth, BLE Mesh and modularization. Yoho (Mar 2016–Oct 2018): fashion commerce, React Native, live-stream publishing, mini programs and native A/B testing. Tuniu travel projects and early mobile work (Oct 2012–Jan 2016; employed at Tuniu Mar 2014–Jan 2016): iPad commerce and travel detail pages, building deep Objective-C Runtime and RunLoop knowledge.
 
 ## Education & language
-B.Mgt., Nanjing University of Chinese Medicine, 2012 · Full-time undergraduate degree. CET-6; technical English communication and commercial SDK documentation.
+B.Mgt., Nanjing University of Chinese Medicine, 2012. English: passed CET-6 with a high score; able to express my ideas in spoken English; preparing for IELTS. Experience reading technical documentation and writing commercial SDK manuals. Travel: hold visas/entry permissions for Hong Kong, Australia, New Zealand, Japan and the Schengen Area; available to travel for in-person interviews.
 
 ## Selected projects
 
