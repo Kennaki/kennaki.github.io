@@ -1,0 +1,78 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>在涂鸦智能做 iOS 开发，设备接入要过哪几关？ | Jianqiu Gai</title><meta name="description" content="从 Wi-Fi 配网到 Alexa 和 Google Home 绑定，再到用 USB 驱动手机重复测试，拆解设备接入的不同环节。"><link rel="canonical" href="https://kennaki.github.io/portfolio/projects/tuya.html"><meta property="og:title" content="在涂鸦智能做 iOS 开发，设备接入要过哪几关？"><meta property="og:description" content="从 Wi-Fi 配网到 Alexa 和 Google Home 绑定，再到用 USB 驱动手机重复测试，拆解设备接入的不同环节。"><meta property="og:type" content="article"><meta property="og:url" content="https://kennaki.github.io/portfolio/projects/tuya.html"><meta name="theme-color" content="#f6f5f0"><link rel="icon" href="../assets/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../assets/site.css"><link rel="stylesheet" href="../assets/reading.css"></head><body><a class="skip" href="#main">跳到正文</a><header class="topbar"><nav class="wrap nav" aria-label="Main navigation"><a class="brand" href="../index.html">盖剑秋<span>ENGINEERING NOTES</span></a><div class="navlinks"><a href="../index.html#projects">精选项目</a><a href="../about.html">关于我</a><a href="../resume/resume-zh.html">简历</a><a href="../index-en.html">EN</a></div></nav></header>
+<main id="main" class="wrap reading">
+<header class="article-head">
+<div class="breadcrumb"><a href="../index.html#earlier">工程项目</a>　/　智能设备</div>
+<h1>在涂鸦智能做 iOS 开发，设备接入要过哪几关？</h1>
+<p class="deck">从 Wi-Fi 配网到 Alexa 和 Google Home 绑定，再到用 USB 驱动手机重复测试，拆解设备接入的不同环节。</p>
+<div class="meta"><span>iOS 开发工程师</span><span>Objective-C · C · Universal Link · PeerTalk · Python</span></div>
+</header>
+<div class="article-layout">
+<nav aria-label="文章目录" class="toc"><a class="skip-list" href="#text">跳至正文 ↓</a><strong>本文目录</strong><a href="#part1"><b>01</b>配网协议变了，接入方需要知道什么？</a><a href="#part2"><b>02</b>同样是设备绑定，两个平台的跳转方向相反</a><a href="#part3"><b>03</b>让手机按指令重复跑样品测试</a><a href="#part4"><b>04</b>把一次包体积增长拆到模块和资源</a><a href="#part5"><b>05</b>我后来怎样判断一项 SDK 能力是否好用</a></nav>
+<article class="prose" id="text">
+<div class="chapters"><p>一次配网调用发出后，设备可能离线，结果也可能迟到。对接入 SDK 的开发者来说，接下来该等、该查，还是该提示用户重试？</p>
+<p><strong class="byline"><span>涂鸦智能（杭州） · <span class="dates">2018.10–2020.01</span></span><span>iOS 开发工程师</span></strong></p>
+<p>我在涂鸦负责商用智能设备 SDK 的配网和定时功能，也参与了 Alexa、Google Home 的云云绑定。工作中我需要考虑三类人的需求。应用开发者需要明确的接口，做定制交付的同事需要把用户带到正确的 App，硬件测试工程师则要在不同路由器下反复验证同一批设备。</p>
+<h2 id="part1">1. 配网协议变了，接入方需要知道什么？</h2>
+<p>当时的商用 SDK 既服务于自有 App，也供外部开发者通过 CocoaPods 或 GitHub 集成。我用 Objective-C 维护和扩展 Wi-Fi 配网、定时等功能，增加配网协议和查询协议，升级对外接口，也维护过底层的纯 C 发包模块。团队还把发包模块独立出来，提供给有需要的 PaaS 客户。</p>
+<p>在这几项工作里，最容易混在一起的是<strong>发送动作和设备结果</strong>。以配网为例，手机发出了数据，开发者关心的却是设备有没有成功连上网络。设备没有及时响应时，界面上一个简单的“失败”可能混淆了等待超时和设备明确返回失败。</p>
+<div class="scroll" role="region" aria-label="数据表格" tabindex="0"><table>
+<thead>
+<tr>
+<th>接入方看到的情况</th>
+<th>我会追问的接口问题</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>已经发出请求，暂时没有结果</td>
+<td>调用结束时，究竟能确认发送动作，还是已经能确认设备状态？</td>
+</tr>
+<tr>
+<td>已经等到超时，随后又收到结果</td>
+<td>接入方能否判断结果属于哪次操作？</td>
+</tr>
+<tr>
+<td>协议升级，已有 App 仍按原接口调用</td>
+<td>旧调用方对参数和结果的理解还成立吗？哪些差异必须写进接入文档？</td>
+</tr>
+</tbody></table></div>
+<p>这是我今天复盘接口设计时会用的检查表。它也解释了为什么我会同时关注发包模块、查询能力和对外文档。底层能发送一种新报文，只回答了协议支持问题。接入方还需要知道如何解释执行结果。</p>
+<h2 id="part2">2. 同样是设备绑定，两个平台的跳转方向相反</h2>
+<p>我参与 Alexa 和 Google Home 云云绑定时，iOS 一侧先要理清谁打开谁的 App，以及谁向谁提供绑定所需的数据。两件事的方向恰好相反。</p>
+<figure class="diagram">
+<a class="drawing" href="../assets/tuya/01-binding.svg" target="_blank" rel="noopener" aria-label="新窗口查看原图 · 两种绑定的跳转与数据方向">
+<img width="435" height="201" alt="两种绑定的跳转与数据方向" loading="lazy" src="../assets/tuya/01-binding.svg"></a>
+<figcaption>两种绑定的跳转与数据方向 <a href="../assets/tuya/01-binding.svg" target="_blank" rel="noopener">查看原图 ↗</a></figcaption>
+</figure>
+<p><em>图 1　当时两个合作项目中的 App 侧交互。箭头区分唤起与数据提供方向，省略了云端处理。</em></p>
+<p>在 Alexa 场景里，对方唤起我们的 App，由我们提供数据。在 Google Home 场景里，我们唤起对方的 App，数据由对方提供。参与对接时，我也需要用英文书面沟通这些差异。</p>
+<p>先接入的是「涂鸦智能」和「智能生活」两款主 App。扩展到 ODM/OEM 定制应用后，即使用户点的是同一种绑定入口，需要打开的应用也可能不同。我参与了基于四级域名的 Universal Link 方案设计与落地，让链接能适配不同的定制应用。</p>
+<p>回看这个方案，我会将联调问题分开排查。先看链接要交给哪个应用，再看该应用的版本是否支持这项能力、是否已取得相应权限。<strong>链接能打开 App，只能证明跳转这一步走通了。</strong></p>
+<h2 id="part3">3. 让手机按指令重复跑样品测试</h2>
+<p>硬件测试同事要为样品出具质量报告。原先他们拿着手机，在不同路由器下反复做配网、设备控制和 OTA 升级，再统计结果。换一个路由器或一批样品，同样的操作就得再做一遍。</p>
+<p>我调研并落地了基于 USB 通信的 iOS 样品测试方案。电脑接收云端下发的测试指令，通过 PeerTalk 与 USB 连接的手机通信，让手机按指令执行测试。我的工作涉及 usbmuxd、WDA 测试框架搭建，以及 Mac 和 iOS 两端联调。</p>
+<figure class="diagram">
+<a class="drawing" href="../assets/tuya/02-lab.svg" target="_blank" rel="noopener" aria-label="新窗口查看原图 · 样品测试指令路径">
+<img width="389" height="416" alt="样品测试指令路径" loading="lazy" src="../assets/tuya/02-lab.svg"></a>
+<figcaption>样品测试指令路径 <a href="../assets/tuya/02-lab.svg" target="_blank" rel="noopener">查看原图 ↗</a></figcaption>
+</figure>
+<p><em>图 2　实验室中的指令路径。下方是三类测试任务，执行顺序由具体测试安排决定。</em></p>
+<p>这里有两条容易混淆的连接。USB 解决的是电脑如何驱动手机，Wi-Fi 才是配网场景里要验证的网络。把操作指令交给电脑后，测试人员可以让手机重复执行任务，仍然保留对真实路由器和硬件样品的验证。</p>
+<h2 id="part4">4. 把一次包体积增长拆到模块和资源</h2>
+<p>团队的 CI 系统支持模块构建、应用打包和 OEM 打包。我负责其中用 Python 编写的包体积检查模块。只看最终安装包的大小，很难知道下一步该找谁、查哪里。</p>
+<p>我把检查分成三类。</p>
+<ul>
+<li><strong>链接产物</strong>。分析 LinkMap，筛查可能未使用的文件，为后续核查提供线索。</li>
+<li><strong>图片资源</strong>。识别重复图片，对图片进行质量压缩，处理资源引起的体积开销。</li>
+<li><strong>模块和静态库</strong>。分别统计大小，超过配置阈值时提示，把检查结果汇总到报告中并通过邮件提醒。</li>
+</ul>
+<p>这样，收到提醒的人就能从具体模块、库或图片开始查。阈值回答的是哪一项值得关注，是否可以删除或调整仍要结合业务用途判断。</p>
+<h2 id="part5">5. 我后来怎样判断一项 SDK 能力是否好用</h2>
+<p>做设备接入时，我习惯从接手这项工作的人往回看。调用方拿到结果，能不能判断设备处于什么状态？定制应用的开发者拿到链接，能不能知道该检查哪个版本和权限？测试同事拿到样品，能不能重复执行同一组操作？</p>
+<p>回到开头的配网问题，我会先把“发送完成”“仍在等待设备结果”和“已确认配网结果”分清楚，再讨论界面该不该提示重试。对调用方来说，这三个答案会带来完全不同的下一步。</p></div>
+
+<nav class="more" aria-label="相关项目"><strong>相关项目</strong><a href="huami.html">华米 · 设备连接模块化 <span>↗</span></a><a href="secure-access.html">企业安全接入 SDK <span>↗</span></a></nav>
+<div class="actions"><a class="button" href="../index.html#earlier">返回项目列表</a>
+<a class="button" href="#main">回到顶部 ↑</a></div>
+</article>
+</div>
+</main><footer class="wrap footer"><span>© 2026 Jianqiu Gai · Built with engineering judgment & AI</span><span><a href="https://github.com/Kennaki">GitHub</a> · <a href="https://kennaki.github.io/archives/">历史博客</a></span></footer><script src="/js/site-traffic.js" defer></script></body></html>

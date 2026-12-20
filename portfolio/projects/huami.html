@@ -1,0 +1,81 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>从表盘到世界时钟，华米的设备连接能力怎么拆？ | Jianqiu Gai</title><meta name="description" content="表盘和世界时钟能共用哪些能力？以小米运动和 Zepp 为例，讨论页面、业务规则与蓝牙设备连接的职责边界。"><link rel="canonical" href="https://kennaki.github.io/portfolio/projects/huami.html"><meta property="og:title" content="从表盘到世界时钟，华米的设备连接能力怎么拆？"><meta property="og:description" content="表盘和世界时钟能共用哪些能力？以小米运动和 Zepp 为例，讨论页面、业务规则与蓝牙设备连接的职责边界。"><meta property="og:type" content="article"><meta property="og:url" content="https://kennaki.github.io/portfolio/projects/huami.html"><meta name="theme-color" content="#f6f5f0"><link rel="icon" href="../assets/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../assets/site.css"><link rel="stylesheet" href="../assets/reading.css"></head><body><a class="skip" href="#main">跳到正文</a><header class="topbar"><nav class="wrap nav" aria-label="Main navigation"><a class="brand" href="../index.html">盖剑秋<span>ENGINEERING NOTES</span></a><div class="navlinks"><a href="../index.html#projects">精选项目</a><a href="../about.html">关于我</a><a href="../resume/resume-zh.html">简历</a><a href="../index-en.html">EN</a></div></nav></header>
+<main id="main" class="wrap reading">
+<header class="article-head">
+<div class="breadcrumb"><a href="../index.html#earlier">工程项目</a>　/　可穿戴设备</div>
+<h1>从表盘到世界时钟，华米的设备连接能力怎么拆？</h1>
+<p class="deck">表盘和世界时钟能共用哪些能力？以小米运动和 Zepp 为例，讨论页面、业务规则与蓝牙设备连接的职责边界。</p>
+<div class="meta"><span>iOS 开发与设备功能模块化项目负责人</span><span>Swift · SwiftUI · Bluetooth · CBB</span></div>
+</header>
+<div class="article-layout">
+<nav aria-label="文章目录" class="toc"><a class="skip-list" href="#text">跳至正文 ↓</a><strong>本文目录</strong><a href="#part1"><b>01</b>从两个不同的功能看同一条连接</a><a href="#part2"><b>02</b>连接组件应该知道多少业务细节？</a><a href="#part3"><b>03</b>用一个连接不可用的情形检查边界</a><a href="#part4"><b>04</b>作为项目负责人，我怎样拆工作</a><a href="#part5"><b>05</b>这次模块化留下了什么</a></nav>
+<article class="prose" id="text">
+<div class="chapters"><p>表盘和世界时钟都面向可穿戴设备。它们能共用多少代码？如果把其中一项功能换掉，哪些逻辑仍然应该保留？</p>
+<p><strong class="byline"><span>南京华米科技 · <span class="dates">2020.01–2022.04</span></span><span>iOS 开发 / 设备功能模块化项目负责人</span></strong></p>
+<p>我在小米运动（Mi Fit）和 Zepp 两款 App 里开发、维护健康、表盘、实验室和世界时钟功能，也参与蓝牙设备集成。作为设备功能模块化项目负责人，我牵头调研并实施了设备连接模块化，把可以复用的连接能力提炼为公共组件（CBB）。</p>
+<h2 id="part1">1. 从两个不同的功能看同一条连接</h2>
+<p>以表盘和世界时钟为例。用户在表盘页面关心的是选了哪个表盘，在世界时钟页面关心的是要看哪些城市的时间。即使两项操作都需要和设备交互，连接能力也不必理解“表盘”或“城市”的业务含义。</p>
+<p>我用下面这个例子说明当时要解决的设计问题。它只比较职责，不代表两个功能的实际调用顺序。</p>
+<div class="scroll" role="region" aria-label="数据表格" tabindex="0"><table>
+<thead>
+<tr>
+<th>需要回答的问题</th>
+<th>适合放在哪里</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>选中了哪张表盘，当前页面怎样展示？</td>
+<td>表盘功能自己的展示逻辑</td>
+</tr>
+<tr>
+<td>用户对城市列表的修改意味着什么？</td>
+<td>世界时钟自己的业务逻辑</td>
+</tr>
+<tr>
+<td>一项操作需要连接设备时，业务侧能获知什么连接状态？</td>
+<td>设备连接组件与业务之间的接口约定</td>
+</tr>
+<tr>
+<td>设备暂时不可用，页面是保留选择还是提示用户？</td>
+<td>具体业务作出判断，页面呈现结果</td>
+</tr>
+</tbody></table></div>
+<p>最值得讨论的是最后一行。连接组件可以给出设备侧的信息，但这条信息对用户意味着什么，要看用户刚才做了什么。如果把每个页面遇到问题后的处理方式都塞进公共组件，加一种新功能就可能要改一次连接代码。</p>
+<h2 id="part2">2. 连接组件应该知道多少业务细节？</h2>
+<p>项目中采用了 MVVM 和 Clean Architecture。前者用来分开页面呈现与展示状态，后者用来梳理业务规则和设备连接实现之间的依赖。我负责明确组件边界和接口约定。用三类改动来解释这种分工，最容易看出哪些细节应该留在组件内部。</p>
+<figure class="diagram">
+<a class="drawing" href="../assets/huami/01-scope.svg" target="_blank" rel="noopener" aria-label="新窗口查看原图 · 设备连接职责分区">
+<img width="261" height="409" alt="设备连接职责分区" loading="lazy" src="../assets/huami/01-scope.svg"></a>
+<figcaption>设备连接职责分区 <a href="../assets/huami/01-scope.svg" target="_blank" rel="noopener">查看原图 ↗</a></figcaption>
+</figure>
+<p><em>图 1　按职责整理的结构示意。连线表示相关职责之间的衔接，不指定代码依赖或调用方向。</em></p>
+<p><strong>页面变化。</strong> 我使用 Swift 和 SwiftUI 开发业务功能。展示侧关心用户操作和可见状态。以表盘为例，调整选中效果，理想的改动范围应留在展示侧。</p>
+<p><strong>业务变化。</strong> 某个功能需要设备能力时，业务侧要判断什么时候使用它，以及拿到结果后怎样继续。世界时钟对城市选择的处理没有必要成为蓝牙连接代码的一部分。</p>
+<p><strong>设备变化。</strong> 蓝牙集成涉及设备侧细节。提炼公共能力时，我关注的是哪些变化能留在连接组件内部，哪些变化会改变业务侧可以依赖的结果。如果结果的含义变了，就需要重新核对调用方的预期。</p>
+<p>这样看，划分组件的关键在于谁需要了解谁。功能侧通过约定使用连接能力，公共能力尽量不依赖某个页面的显示方式。我希望以后替换页面或调整设备接入时，开发者能直接判断哪些地方需要一起检查。</p>
+<h2 id="part3">3. 用一个连接不可用的情形检查边界</h2>
+<p>假设用户已经做了选择，在需要与设备交互时连接却不可用。此时可以沿着职责分工追问三件事。</p>
+<ol>
+<li><strong>连接组件能确定什么？</strong> 当前无法继续与设备通信，和设备已经处理请求但业务操作失败，是两种不同的含义。</li>
+<li><strong>功能侧还知道什么？</strong> 它知道用户选过什么、正在做哪件事，因此能判断是否需要保留这次选择。</li>
+<li><strong>页面该告诉用户什么？</strong> 应依据业务判断给出提示，避免把连接状态直接当成操作结论。</li>
+</ol>
+<p>这是复盘时用来检查接口边界的假设场景。它能暴露两种设计代价。接口只给出一个笼统的失败，业务侧缺少判断依据。反过来，如果公共组件直接决定页面提示，它又必须了解每项功能的交互规则。</p>
+<h2 id="part4">4. 作为项目负责人，我怎样拆工作</h2>
+<p>我的职责包括复杂任务拆解、研发资源协调和进度跟踪。落实到设备功能模块化，除了自己做功能开发和蓝牙集成，我还要考虑公共能力的交付进度会怎样影响业务接入。</p>
+<p>回看这项工作，我会用三个问题说明为什么技术边界会直接影响排期。</p>
+<ul>
+<li><strong>哪些工作可以分别推进？</strong> 页面呈现和连接实现需要的信息不同。先讲清接口含义，双方才容易判断自己能先做什么。</li>
+<li><strong>哪些改动会影响别人？</strong> 修改表盘展示的影响通常比较局部。如果改变连接结果的含义，还要看有哪些功能依赖原来的约定。</li>
+<li><strong>进度应该跟到哪里？</strong> 公共组件可用和具体功能可以交付是两个检查点。后者还要看调用方能否据此完成用户操作。</li>
+</ul>
+<p>这也是我在协调研发资源时最关注的一点。一个任务拆成几个模块以后，仍然需要有人从完整功能的角度看它们如何衔接。</p>
+<h2 id="part5">5. 这次模块化留下了什么</h2>
+<p>我牵头推进了设备连接相关 CBB 的落地，把可复用的连接能力从具体功能中梳理出来。在业务开发之外，我还参与了 SwiftUI 调研、开发 Git hook 工具，并整理技术文档。这些工作分别服务于技术选型、日常协作和后续维护。</p>
+<p>从表盘回到世界时钟，我现在判断一段逻辑适不适合放进公共组件，会先问一个很具体的问题。<strong>如果以后再接入一个完全不同的功能，连接代码需要先认识这个新功能吗？</strong> 如果答案是肯定的，我会重新检查接口里是否夹带了本该由页面或业务作出的决定。</p></div>
+
+<nav class="more" aria-label="相关项目"><strong>相关项目</strong><a href="tuya.html">涂鸦智能 · 商用设备 SDK 与交付工具 <span>↗</span></a><a href="mobile-security.html">iOS 安全监测 SDK <span>↗</span></a></nav>
+<div class="actions"><a class="button" href="../index.html#earlier">返回项目列表</a>
+<a class="button" href="#main">回到顶部 ↑</a></div>
+</article>
+</div>
+</main><footer class="wrap footer"><span>© 2026 Jianqiu Gai · Built with engineering judgment & AI</span><span><a href="https://github.com/Kennaki">GitHub</a> · <a href="https://kennaki.github.io/archives/">历史博客</a></span></footer><script src="/js/site-traffic.js" defer></script></body></html>

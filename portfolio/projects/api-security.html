@@ -1,1 +1,248 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>用 AI 从零搭建 API 安全分析链路 | Jianqiu Gai</title><meta name="description" content="从 Mac mini 上的验证环境，到隔离内网中的数据、规则与 Web 展示。"><link rel="canonical" href="https://kennaki.github.io/portfolio/projects/api-security.html"><meta property="og:title" content="用 AI 从零搭建 API 安全分析链路"><meta property="og:description" content="从 Mac mini 上的验证环境，到隔离内网中的数据、规则与 Web 展示。"><meta property="og:type" content="website"><meta property="og:url" content="https://kennaki.github.io/portfolio/projects/api-security.html"><meta name="theme-color" content="#f6f5f0"><link rel="icon" href="../assets/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../assets/site.css"></head><body><a class="skip" href="#main">跳到正文</a><header class="topbar"><nav class="wrap nav" aria-label="Main navigation"><a class="brand" href="../index.html">盖剑秋<span>ENGINEERING NOTES</span></a><div class="navlinks"><a href="../index.html#projects">精选项目</a><a href="../about.html">关于我</a><a href="../resume/resume-zh.html">简历</a><a href="../index-en.html">EN</a></div></nav></header><main class="wrap" id="main"><header class="article-head"><div class="breadcrumb"><a href="../index.html">项目首页</a> / 项目复盘</div><span class="eyebrow">FULL-STACK · 2026</span><h1>用 AI 从零搭建 API 安全分析链路</h1><p class="deck">从 Mac mini 上的验证环境，到隔离内网中的数据、规则与 Web 展示。</p><div class="meta"><span>角色：单人全栈开发与资源协调</span><span>技术：Java · Flink · Zeek · Kafka · ES</span><span>范围：分析链路新建 + Web 接管改造</span></div></header><div class="article-layout"><aside class="toc" aria-label="文章目录"><strong>本文内容</strong><a href="#s1">从哪里开始</a><a href="#s2">三周交付与效率提升</a><a href="#s3">先让数据真正走通</a><a href="#s4">明细与资产使用不同的数据模型</a><a href="#s5">把旧页面接到新的查询链路</a><a href="#s6">有状态检测与设备补全</a><a href="#s7">一次请求为什么被统计两遍</a><a href="#s8">代码改了 为什么环境没有变化</a><a href="#s9">AI 协作中的人工责任</a><a href="#s10">交付与边界</a><a href="#english">English overview</a></aside><article class="prose"><div class="pipeline" aria-label="架构流程"><span>业务流量</span><i aria-hidden="true">→</i><span>Zeek</span><i aria-hidden="true">→</i><span>Kafka</span><i aria-hidden="true">→</i><span>Flink</span><i aria-hidden="true">→</i><span>Elasticsearch</span><i aria-hidden="true">→</i><span>Web</span></div><section id="s1"><h2>从哪里开始</h2><p>原有系统依赖供应商的数据查询接口。我需要让采集、分析和展示链路能够自主维护，并把 API 资产、风险和敏感数据变成可查询、可解释的信息。Flink 分析工程从零建立，Web 则在既有 Spring MVC 工程上接管改造。整个过程由我一人使用 Claude Code、Codex 推进，并协调环境与部署资源。</p></section><section id="s2"><h2>三周交付与效率提升</h2><p>原预计约半年完成的 API 监测 Flink 项目，实际三周交付。通过 Claude Code、Codex 推进编码、联调与文档整理，实现十倍以上的编码效率提升；需求拆解、技术取舍、验证及部署由我负责。</p></section><section id="s3"><h2>先让数据真正走通</h2><p>我从 Mac mini 创建虚拟机和验证环境开始，部署 Zeek、Kafka 及相关组件。Zeek 脚本补充请求头和 Body 采集，Java 映射层处理字段名称、编码和业务格式。随后把多个分析作业的结果写入 Elasticsearch，再对接 Web 查询。这里处理的是可观测的 HTTP 流量，不把旁路采集等同于直接解密任意 HTTPS。</p></section><section id="s4"><h2>明细与资产使用不同的数据模型</h2><p>原始访问记录适合逐条追踪，资产页需要每个 API 一行的汇总。我把 API、Host、Method 作为资产维度，用滚动窗口汇总后更新资产索引，保存首次与最近访问、累计量等信息。风险和敏感数据通过查询关联补充，避免把流水列表硬拼成资产视图。</p></section><section id="s5"><h2>把旧页面接到新的查询链路</h2><p>新增 ES 查询服务替换供应商黑盒接口，适配分页、聚合和历史前端字段；新增资产页面，随后完善态势图表、筛选与 CSV 导出。排查时需要同时理解浏览器请求、Action 参数、ES mapping 与数据类型，才能区分“没有数据”和“查错了数据”。</p></section><section id="s6"><h2>有状态检测与设备补全</h2><p>在基础规则之外，引入按 token、设备和 IP 分组的滚动窗口，识别跨设备使用或短时关联变化。H5 请求通过设备标识关联约十万条记录的设备库，使用 LRU 缓存减少重复查询；补全设备信息时仍保留原本的 H5 分类。记录规模是关联库规模，不代表实时吞吐。</p></section><section id="s7"><h2>一次请求为什么被统计两遍</h2><p>多个分析作业会为同一请求写入不同类型文档。如果图表直接统计所有文档，访问量就会翻倍。我回到指标定义，限定访问统计所使用的文档类型；时间趋势则分别处理时区、聚合粒度和缺失时间桶。修复的重点是统一数据语义。</p></section><section id="s8"><h2>代码改了 为什么环境没有变化</h2><p>部署过程中，源码、JAR、镜像和实际运行实例曾出现版本不一致。我逐层核对构建产物、镜像与 Pod 的 Image ID，定位旧镜像缓存，同时修正多模块构建和依赖版本。离线依赖与跨架构部署也需要单独验证，不能以本机运行成功代替内网验收。</p></section><section id="s9"><h2>AI 协作中的人工责任</h2><p>AI 承担大量实现工作，我负责拆解任务、核对字段契约、选择验证路径并修正环境推断。交接文档持续记录已证实根因、失败假设和待办。代码看似正确时，仍要检查实际运行产物及中间件状态；无法证实的问题保留未定结论。</p></section><section id="s10"><h2>交付与边界</h2><p>完成采集、实时分析、资产聚合、Web 展示及内网部署链路，并沉淀测试脚本和交接材料。该实践不以未经测量的吞吐倍数或“纯 AI 无需人工”作为成果，也不将部署配置等同于已经验证的 exactly-once 与无损状态恢复。</p></section><section id="english" lang="en"><h2>Building an API security pipeline with AI</h2><p class="abstract">Solo delivery of a Zeek, Kafka, Flink and Elasticsearch pipeline, plus modernization of an existing Spring MVC application. I coordinated development, validation and deployment across ARM and isolated x86 environments. Originally estimated at approximately six months, the project was delivered in three weeks, underpinning a more-than-10x improvement in AI-assisted coding productivity.</p><p class="abstract"><a href="../resume/resume-en.html">Read my English résumé ↗</a></p></section><p class="article-note">盖剑秋 · 2026 年整理。本文为个人工程实践复盘，公开内容已省略内部地址、凭据、客户数据和专有实现细节。技术描述以实际承担的工作及已验证范围为准。</p><div class="actions"><a class="button" href="../index.html#projects">返回项目列表</a><a class="button" href="../resume/resume-zh.html">查看简历 ↗</a></div></article></div></main><footer class="wrap footer"><span>© 2026 Jianqiu Gai · Built with engineering judgment & AI</span><span><a href="https://github.com/Kennaki">GitHub</a> · <a href="https://kennaki.github.io/archives/">历史博客</a></span></footer><script src="/js/site-traffic.js" defer></script></body></html>
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>基于 Apache Flink 的 API 实时监测与安全分析系统 | Jianqiu Gai</title><meta name="description" content="一条请求产生两份记录，首页该算几次访问？从数据采集、五个 Flink 作业到控制台查询，追踪同一个统计口径。"><link rel="canonical" href="https://kennaki.github.io/portfolio/projects/api-security.html"><meta property="og:title" content="基于 Apache Flink 的 API 实时监测与安全分析系统"><meta property="og:description" content="一条请求产生两份记录，首页该算几次访问？从数据采集、五个 Flink 作业到控制台查询，追踪同一个统计口径。"><meta property="og:type" content="article"><meta property="og:url" content="https://kennaki.github.io/portfolio/projects/api-security.html"><meta name="theme-color" content="#f6f5f0"><link rel="icon" href="../assets/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../assets/site.css"><link rel="stylesheet" href="../assets/reading.css"></head><body><a class="skip" href="#main">跳到正文</a><header class="topbar"><nav class="wrap nav" aria-label="Main navigation"><a class="brand" href="../index.html">盖剑秋<span>ENGINEERING NOTES</span></a><div class="navlinks"><a href="../index.html#projects">精选项目</a><a href="../about.html">关于我</a><a href="../resume/resume-zh.html">简历</a><a href="../index-en.html">EN</a></div></nav></header>
+<main id="main" class="wrap reading">
+<header class="article-head">
+<div class="breadcrumb"><a href="../index.html#projects">工程项目</a>　/　实时数据处理</div>
+<h1>基于 Apache Flink 的 API 实时监测与安全分析系统</h1>
+<p class="deck">一条请求产生两份记录，首页该算几次访问？从数据采集、五个 Flink 作业到控制台查询，追踪同一个统计口径。</p>
+<div class="meta"><span>需求拆解、跨层联调与交付</span><span>Zeek · Kafka · Flink · Elasticsearch · Java</span></div>
+</header>
+<div class="article-layout">
+<nav aria-label="文章目录" class="toc"><a class="skip-list" href="#text">跳至正文 ↓</a><strong>本文目录</strong><a href="#part1"><b>01</b>从运营人员要查的三个问题出发</a><a href="#part2"><b>02</b>先拿到能解释的访问记录</a><a href="#part3"><b>03</b>四个作业包为什么启动了五个作业</a><a href="#part4"><b>04</b>一次请求能判断什么，什么要等窗口关闭</a><a href="#part5"><b>05</b>沿着控制台的一次点击查到 Elasticsearch</a><a href="#part6"><b>06</b>把本地构建变成可核对的交付物</a><a href="#part7"><b>07</b>AI 协作里，哪些判断需要我来做</a><a href="#english" lang="en"><b>EN</b>English overview</a></nav>
+<article class="prose" id="text">
+<div class="chapters"><p><strong>一次请求，为什么会在首页算出两次访问？</strong></p>
+<p>一条移动应用请求经过监测链路，访问作业会记一笔明细。如果请求里还出现了符合规则的敏感字段，另一个作业就会再写一份检测结果。两份文档都对，但把它们相加，访问量就错了。</p>
+<p>在这个项目里，我需要让运营人员继续使用熟悉的控制台，既能查到一次请求的来龙去脉，也能判断一个接口被调用了多少次、哪些行为值得追查。最费心的工作，是让采集脚本、流处理作业、索引和页面对同一个数字有相同的解释。</p>
+<div class="scroll" role="region" aria-label="数据表格" tabindex="0"><table>
+<thead>
+<tr>
+<th>项目速览</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>业务目标</td>
+<td>把移动业务的 HTTP 访问转成可检索的明细、可持续更新的接口资产和可复核的安全事件</td>
+</tr>
+<tr>
+<td>我的职责</td>
+<td>拆解需求，确定字段和统计口径，借助 AI 推进实现，负责跨层联调、验证与部署</td>
+</tr>
+<tr>
+<td>关键设计</td>
+<td>一个 Kafka 主题供五个 Flink 作业独立消费。明细追加，资产按键更新，跨请求行为按时间窗口判定</td>
+</tr>
+<tr>
+<td>交付成果</td>
+<td>四个作业 JAR、一个 Web WAR、采集脚本、离线安装材料、部署手册和分项测试用例</td>
+</tr>
+</tbody></table></div>
+<span id="s1" class="legacy"></span><h2 id="part1">01　从运营人员要查的三个问题出发</h2>
+<p>原有平台的一部分分析能力依赖外部服务。后端能力调整后，控制台上仍有访问清单、接口风险、漏洞和敏感数据等入口。要让这些页面继续工作，首先得弄清楚每一行究竟代表什么。</p>
+<p><strong>排查一次访问</strong>时，运营人员从应用、时间和 URL 开始筛选，接着看请求方法、响应状态和设备上下文。这里要保留单次访问。<strong>盘点接口资产</strong>时，同一接口的一万次调用应该累加到同一个资产上。<strong>复核风险</strong>时，同一条请求可能触发多条规则，而另一些风险必须把多次请求放到一起才能判断。</p>
+<figure class="ui wide">
+<a class="drawing" href="../assets/api-security/access.png" target="_blank" rel="noopener" aria-label="新窗口查看原图 · 历史访问清单的筛选区">
+<img width="840" height="100" alt="历史访问清单的筛选区" loading="lazy" src="../assets/api-security/access.png"></a>
+<figcaption>历史访问清单的筛选区 <a href="../assets/api-security/access.png" target="_blank" rel="noopener">查看原图 ↗</a></figcaption>
+</figure>
+<p><em>图 1　四月联调时的访问清单。截图仅保留筛选控件，日期是当时的选择范围。</em></p>
+<p>这三个问题决定了后续拆分。我保留既有 Java Web 应用和页面交互，让新的查询层返回页面已经认识的字段。采集、计算和索引可以逐段替换，每段都有可以对照的输入和输出。</p>
+<figure class="diagram wide">
+<a class="drawing" href="../assets/api-security/01-system.svg" target="_blank" rel="noopener" aria-label="新窗口查看原图 · 整体架构">
+<img width="514" height="656" alt="整体架构" loading="lazy" src="../assets/api-security/01-system.svg"></a>
+<figcaption>整体架构 <a href="../assets/api-security/01-system.svg" target="_blank" rel="noopener">查看原图 ↗</a></figcaption>
+</figure>
+<span id="s3" class="legacy"></span><h2 id="part2">02　先拿到能解释的访问记录</h2>
+<h3>Zeek 如何把分散的 HTTP 事件拼起来</h3>
+<p>交付中的 Zeek 脚本对指定业务端口处理 HTTP 事件。请求头到达时暂存字段，实体片段到达时按请求、响应两个方向累积。消息结束时，脚本再组装请求和响应的内层 JSON。Kafka 插件选择 HTTP 日志，写入同一个主题。</p>
+<p>这里有两个容易忽视的边界。采集脚本处理的是已经可以观察到的 HTTP 内容。单凭这段链路，无法说明上游如何处理加密连接。另一个边界是响应头。即使下游模型有相应字段，交付脚本填入的仍是空对象。评估敏感检测覆盖面时，必须回头看采集端实际传来了什么。</p>
+<h3>从原始字段到应用和设备</h3>
+<p>Flink 先把字符串解析成 <code>FlowLog</code>。外层解析失败会返回空值，缺少请求 JSON 的记录也会被业务映射器过滤。其余记录进入 <code>FlowLogToAccessMapper</code>，保留原始 URL，同时拆出不含查询参数的路由和参数串，再统一请求方法、客户端地址、响应状态等字段。</p>
+<p>一条记录能否归到正确应用，取决于 MySQL 中的域名和 URL 规则。匹配器先查域名，再按配置串长度从长到短检查 URL 是否包含该串。它在处理记录时检查缓存年龄，达到五分钟就重新加载。这个选择减少了每条请求查库的开销，代价是规则变化有传播延迟。包含匹配也需要特别检查短字符串造成的误归属。</p>
+<p>H5 请求经常缺少原生应用能够提供的设备信息。映射器尝试从请求头取出设备标识，查询已有设备索引，只填缺失字段。这样能补上展示所需的信息，同时保留 H5 的业务分类。</p>
+<p>这里用到了一个按访问顺序淘汰的本地缓存，容量为一万项。查不到设备也缓存空结果，可以减少重复查询。六月联调时，旧结果曾使新补充的字段迟迟不出现。重新提交作业清掉进程缓存后，字段才恢复。这个细节也暴露出后续改进空间。读取失败与确定无记录最好分开处理，否则一次短暂故障可能持续影响展示。</p>
+<span id="s4" class="legacy"></span><h2 id="part3">03　四个作业包为什么启动了五个作业</h2>
+<p>工程是基于 Flink DataStream API 的 Java 业务应用。父工程管理一个公共模块和四个业务模块，其中资产模块包含两个独立入口。部署时，五个入口分别消费同一条日志流，各自有消费组。</p>
+<figure class="diagram wide">
+<a class="drawing" href="../assets/api-security/03-operators.svg" target="_blank" rel="noopener" aria-label="新窗口查看原图 · Flink 作业和攻击分析分支">
+<img width="923" height="663" alt="Flink 作业和攻击分析分支" loading="lazy" src="../assets/api-security/03-operators.svg"></a>
+<figcaption>Flink 作业和攻击分析分支 <a href="../assets/api-security/03-operators.svg" target="_blank" rel="noopener">查看原图 ↗</a></figcaption>
+</figure>
+<div class="scroll" role="region" aria-label="数据表格" tabindex="0"><table>
+<thead>
+<tr>
+<th>作业入口</th>
+<th>一条有效输入可能产生什么</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>AssetAnalysisJob</code></td>
+<td>一条可供访问清单查询的明细</td>
+</tr>
+<tr>
+<td><code>AssetAggJob</code></td>
+<td>一次对接口资产的增量更新</td>
+</tr>
+<tr>
+<td><code>VulnAnalysisJob</code></td>
+<td>每条命中的漏洞规则各产生一条记录</td>
+</tr>
+<tr>
+<td><code>SensitiveAnalysisJob</code></td>
+<td>把多个命中字段合成一份敏感检测结果</td>
+</tr>
+<tr>
+<td><code>AttackAnalysisJob</code></td>
+<td>逐条风险事件，以及随后由三个窗口产生的关联事件</td>
+</tr>
+</tbody></table></div>
+<p>拆分后，更新漏洞规则可以单独处理对应作业。另一方面，同一份原始日志会被多次读取和映射，应用规则、设备缓存以及写入进度也各自独立。控制台如果先看到访问、稍后才看到风险，首先要区分各分支处理进度与窗口等待时间。</p>
+<h3>资产更新的三个细节</h3>
+<p>资产作业没有等待一个统计窗口结束。它把每次访问变成一次增量，交给 Elasticsearch 的更新脚本。以下是 <code>EsUpsertSinkFactory</code> 中实际构造文档 ID 的代码。</p>
+<pre tabindex="0"><code class="language-java">String docId = element.getOrDefault(&quot;url&quot;, &quot;&quot;) + &quot;|&quot; +
+        element.getOrDefault(&quot;host&quot;, &quot;&quot;) + &quot;|&quot; +
+        element.getOrDefault(&quot;method&quot;, &quot;&quot;);
+</code></pre>
+<p><strong>第一，接口的粒度由这个键决定。</strong> 同一 URL 在不同主机或使用不同方法时会分开。这里取的是原始 URL，参数变化也可能使同一路由分成多个资产。为业务解释资产数量时，必须明确这一点。</p>
+<p><strong>第二，“今日”由新记录推动。</strong> 首条记录初始化首次、最近访问时间与计数。收到相同日期的增量就累加，日期改变时重设当天计数。若某个接口今天一直没有新请求，仅靠这个脚本不会在午夜把昨天的值改成零。</p>
+<p><strong>第三，成功率有明确口径。</strong> 作业只把状态字符串为 200 的访问计入成功。页面用累计成功次数除以累计访问次数，保留一位小数。这个比例既不是当天成功率，也没有覆盖全部 2xx 响应。</p>
+<figure class="ui wide">
+<a class="drawing" href="../assets/api-security/asset.png" target="_blank" rel="noopener" aria-label="新窗口查看原图 · 历史资产列表表头">
+<img width="840" height="58" alt="历史资产列表表头" loading="lazy" src="../assets/api-security/asset.png"></a>
+<figcaption>历史资产列表表头 <a href="../assets/api-security/asset.png" target="_blank" rel="noopener">查看原图 ↗</a></figcaption>
+</figure>
+<p><em>图 2　资产页把今日访问量、访问成功率和时间并排展示。相邻指标的统计周期可能不同。</em></p>
+<span id="s6" class="legacy"></span><h2 id="part4">04　一次请求能判断什么，什么要等窗口关闭</h2>
+<p>单次请求可以检查令牌是否存在却无法关联设备、长度是否超出配置范围、号码字段是否符合格式，或者 User-Agent 是否缺失、空白或过短。号码检查先定位有业务含义的字段名，再检查字段值，减少把普通数字串当成号码的机会。令牌长度异常只是一条待核查的线索。</p>
+<p>另外三种情况要先回答一个问题，<strong>在一段时间里，某个标识关联了多少个不同的值？</strong></p>
+<div class="scroll" role="region" aria-label="数据表格" tabindex="0"><table>
+<thead>
+<tr>
+<th>观察目标</th>
+<th>分组键</th>
+<th>去重对象</th>
+<th>处理时间窗口</th>
+<th>触发条件</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>同一令牌跨设备出现</td>
+<td>令牌</td>
+<td>设备</td>
+<td>5 分钟</td>
+<td>至少 2 个</td>
+</tr>
+<tr>
+<td>同一设备出现多个令牌</td>
+<td>设备</td>
+<td>令牌</td>
+<td>1 分钟</td>
+<td>至少 5 个</td>
+</tr>
+<tr>
+<td>同一令牌跨地址出现</td>
+<td>令牌</td>
+<td>IP</td>
+<td>1 分钟</td>
+<td>至少 2 个</td>
+</tr>
+</tbody></table></div>
+<p>以第一条为例，<code>AttackAnalysisJob</code> 的实际调用链如下。</p>
+<pre tabindex="0"><code class="language-java">DataStream&lt;Map&lt;String, Object&gt;&gt; tokenAbuseStream = accessStream
+        .filter(doc -&gt; notBlank(TokenUtils.extractToken(doc)) &amp;&amp; notBlank(TokenUtils.extractUdidFromS4e(doc)))
+        .keyBy(doc -&gt; TokenUtils.extractToken(doc))
+        .window(TumblingProcessingTimeWindows.of(Time.minutes(TokenRuleConstant.ABUSE_WINDOW_MINUTES)))
+        .process(new TokenAbuseWindowFunction())
+        .name(&quot;token-abuse-detect&quot;);
+</code></pre>
+<p>窗口函数遍历记录，用设备标识作 Map 的键。一个设备出现十次，只保留一条代表记录。不同设备数达到阈值后，函数对每个设备各写一条风险记录。这个实现让复核人员看见涉及哪些设备，同时带来一个统计问题。两条风险明细可能来自同一个窗口判定。</p>
+<figure class="diagram wide">
+<a class="drawing" href="../assets/api-security/07-sequence.svg" target="_blank" rel="noopener" aria-label="新窗口查看原图 · 跨设备判定时序">
+<img width="1092" height="810" alt="跨设备判定时序" loading="lazy" src="../assets/api-security/07-sequence.svg"></a>
+<figcaption>跨设备判定时序 <a href="../assets/api-security/07-sequence.svg" target="_blank" rel="noopener">查看原图 ↗</a></figcaption>
+</figure>
+<p>这里的时间是作业处理记录的时间。假设两个设备先后使用同一令牌，两次请求相隔只有两秒，但刚好落在五分钟边界两侧。若各自窗口里没有别的设备，这条规则就不会触发。反过来，测试时复用上一轮标识，同一窗口里残留的样本也可能改变结果。</p>
+<p>因此，部署手册要求每轮使用独立标识，并等窗口关闭后再查结果。网络切换也可能让同一令牌短时间出现在不同 IP 上。运营人员看到的是待复核的关联关系，不能据此直接认定凭据被盗用。</p>
+<h3>漏洞与敏感数据采用了两种输出策略</h3>
+<p>漏洞作业启动时从 MySQL 按标签加载规则。它对 URL、参数及请求体逐条匹配，刻意避开容易误触发的请求头签名串。每条匹配独立产生记录，便于按问题类型归类。七月的命令注入规则扩展记录说明，增加规则还需要确认作业重新加载、输入能命中、查询能展示。规则库里出现一个名字，仅证明存在这条配置。</p>
+<p>敏感数据作业读取启用项，解码并预编译正则，检查请求和响应中可用的头与正文，把命中的字段名合并输出。这种结构适合回答“一次访问涉及哪些敏感字段”。如果要进一步判断信息具体出现在请求还是响应，需要单独保留命中位置。</p>
+<figure class="ui wide">
+<a class="drawing" href="../assets/api-security/vuln.png" target="_blank" rel="noopener" aria-label="新窗口查看原图 · 历史漏洞页的查询条件">
+<img width="840" height="53" alt="历史漏洞页的查询条件" loading="lazy" src="../assets/api-security/vuln.png"></a>
+<figcaption>历史漏洞页的查询条件 <a href="../assets/api-security/vuln.png" target="_blank" rel="noopener">查看原图 ↗</a></figcaption>
+</figure>
+<p><em>图 3　漏洞页按名称、威胁等级、URL、应用和处置状态检索。规则命中不能单独证明接口存在可利用漏洞。</em></p>
+<span id="s5" class="legacy"></span><span id="s7" class="legacy"></span><h2 id="part5">05　沿着控制台的一次点击查到 Elasticsearch</h2>
+<figure class="diagram wide">
+<a class="drawing" href="../assets/api-security/04-storage.svg" target="_blank" rel="noopener" aria-label="新窗口查看原图 · 索引与查询">
+<img width="860" height="286" alt="索引与查询" loading="lazy" src="../assets/api-security/04-storage.svg"></a>
+<figcaption>索引与查询 <a href="../assets/api-security/04-storage.svg" target="_blank" rel="noopener">查看原图 ↗</a></figcaption>
+</figure>
+<p>运营人员在接口风险页选择应用和日期，页面脚本把条件、当前页和页大小交给 Spring MVC。Controller 把请求交给相应 Action 和 Service。旧的适配方法仍叫 <code>sendPost</code>，但查看方法体会发现，它取出查询类型后直接调用项目里的 <code>EsQueryService</code>。如果只看方法名，很容易误以为旧的外部分析服务仍在链路上。</p>
+<p>查询服务组装 JSON 查询，通过 HTTP 客户端读取 Elasticsearch。结果还原成页面期望的分页对象，Action 输出 JSON，浏览器用 Mustache 模板填表并更新翻页控件。首页另由 ECharts 展示趋势。</p>
+<div class="scroll" role="region" aria-label="数据表格" tabindex="0"><table>
+<thead>
+<tr>
+<th>页面</th>
+<th>关键查询行为</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>访问清单</td>
+<td>筛选访问类型，按日期和业务字段查询，使用 from 和 size 分页</td>
+</tr>
+<tr>
+<td>接口风险</td>
+<td>同时接受攻击和漏洞两类记录，保留逐条明细</td>
+</tr>
+<tr>
+<td>接口漏洞</td>
+<td>按风险类型、URL、方法逐层聚合，求首次与最近时间，再关联处置状态</td>
+</tr>
+<tr>
+<td>敏感数据</td>
+<td>按敏感类型读取明细和命中字段</td>
+</tr>
+<tr>
+<td>接口资产</td>
+<td>从资产索引读计数，再按 URL 关联漏洞与敏感标签</td>
+</tr>
+</tbody></table></div>
+<h3>一次状态码排查，跨了三层</h3>
+<p>六月联调记录里，访问清单和风险页的响应状态一度全是 0。要判断该改哪一层，可以把问题拆成“有没有取到值”“能不能精确查到”“页面拿到什么”三步。</p>
+<p>最早丢失信息的地方是响应解析。部分响应正文包含未转义的控制字符，严格解析内层 JSON 时抛出异常，映射器保留了初始化的 0。这个值看上去像一个有效字段，实际上掩盖了解析失败。</p>
+<p>修复限定在响应解析器上，允许处理这类控制字符。历史记录确认页面重新显示 200。部署脚本又在新月索引创建前安装模板，把状态声明为适于精确查询的 keyword，把时间字段声明为日期。前一项解决取值，后一项防止新索引把字段类型推错。模板也不会自动改写旧索引。</p>
+<h3>回到首页多算的那次访问</h3>
+<p>访问与风险事件共用月索引。趋势图查询只统计 <code>asset</code> 文档表示访问量，风险一侧合并 <code>attack</code> 与 <code>vuln</code>。这样，额外命中敏感规则的请求仍只贡献一次访问。</p>
+<p>但这次复核还发现一个遗漏。首页总量卡片读取的 <code>accessTotalCount</code> 只按日期过滤，或直接查询所有文档。它和趋势图用的不是同一套条件。假如一条访问另有一份敏感记录，两份都满足时间范围，卡片就可能计为二，趋势仍计为一。这是从现有代码推导出的差异，线上影响范围尚未实测。</p>
+<p>如果继续完善，我会用一组固定样本同时核对清单、总量卡片、趋势图和类型榜。只测某一个页面，无法发现这种跨页面偏差。</p>
+<span id="s8" class="legacy"></span><span id="s10" class="legacy"></span><h2 id="part6">06　把本地构建变成可核对的交付物</h2>
+<figure class="diagram wide">
+<a class="drawing" href="../assets/api-security/06-deploy.svg" target="_blank" rel="noopener" aria-label="新窗口查看原图 · 部署结构">
+<img width="766" height="519" alt="部署结构" loading="lazy" src="../assets/api-security/06-deploy.svg"></a>
+<figcaption>部署结构 <a href="../assets/api-security/06-deploy.svg" target="_blank" rel="noopener">查看原图 ↗</a></figcaption>
+</figure>
+<p>开发阶段用虚拟机和容器调通链路。交付时，采集侧准备 Zeek 与 Kafka 插件的离线材料，分析侧从 Maven 父工程一起构建公共模块和四个作业包，通过镜像向 Kubernetes 提交五个 Flink 应用。Web 端单独将 WAR 部署到 Tomcat。</p>
+<p>一次联调中，资产字段改过了，页面却迟迟看不到变化。六月的排查记录显示，工作节点仍在复用固定标签对应的旧镜像。提交配置改为每次拉取后，再核对运行镜像标识和资产文档的首次、最近访问字段，才把“构建出了什么”和“现场跑的是什么”对应起来。</p>
+<p><strong>交付检查要落到数据上。</strong> 我把验证路径分成四段。</p>
+<ol>
+<li>看采集前后 Kafka 位点是否变化，确认数据进入主题。</li>
+<li>看五个作业的运行状态，查新写入的访问记录和资产字段。</li>
+<li>按用例分别核对逐条规则与窗口结果，给窗口留出关闭时间。</li>
+<li>最后回到控制台，用相同条件查明细、分组、趋势和处置状态。</li>
+</ol>
+<p>五月记录覆盖页面联调，七月周报记载新增七类攻击检测和一条命令注入规则经过脚本到页面的验证。交付目录也保留了相应脚本及功能用例。这些材料能说明当时做过哪些验证，不能代替当前版本的回归测试。</p>
+<h3>可靠性和性能还要看哪些证据</h3>
+<p>提交参数里能找到高可用协调与检查点存储目录。七月交接明确记载当时没有开启周期性检查点。窗口尚未关闭时进程重启，不能假定原有样本会自动恢复。普通明细写入没有显式指定幂等 ID，资产即使用固定键，重放也可能把增量再加一次。</p>
+<p>性能方面，当前配置的作业并行度是 1，写入端每条就可以触发刷写。设备关联存在同步查询，窗口关闭时还要遍历窗口内的全部记录。若要评估扩容，值得先测消费积压、设备查询延迟、窗口内热点键的记录量和写入耗时。没有这些测量，我不会给这条链路标注吞吐上限。</p>
+<span id="s2" class="legacy"></span><span id="s9" class="legacy"></span><h2 id="part7">07　AI 协作里，哪些判断需要我来做</h2>
+<p>我用 AI 辅助编写了大量实现代码，也用它整理排查路径和文档。我的工作从确定每个任务的输入和验收条件开始。比如“加一条检测规则”要落实为读取哪个字段、怎样分组、何时输出、每次输出几条，以及哪个页面应该能查到。最后一项经常决定问题到底出在检测端还是查询端。</p>
+<p>异常 User-Agent 检测曾出现过一次很有代表性的故障。编译产物检查和单独运行都支持这条逻辑，但联调时没有生成预期事件。AI 提出了新旧作业同时消费的假设。现场实例检查没有支持这个解释，消费组的判断也无法和当时的运行记录对上。后来相同测试恢复正常，根因仍然未定。</p>
+<p>这件事让我在复盘时坚持分开记录三类证据。源码说明设计了什么，交付包说明带去了什么，运行记录说明当时看见了什么。三者对不上时，先保留差异。能复现的修复写清验证步骤，暂时无法解释的现象留在后续回归清单里。</p>
+<p>这个项目最终留下了一条可以逐层追查的路径。从控制台上的一个数字，能回查对应的查询条件、写入文档、作业入口和原始字段。对接手系统的人来说，这也是判断下一次需求应该改在哪里的起点。</p></div>
+<section id="english" lang="en"><h2>Building an API security pipeline with AI</h2><p class="abstract">Solo delivery of a Zeek, Kafka, Flink and Elasticsearch pipeline, plus modernization of an existing Spring MVC application. I coordinated development, validation and deployment across ARM and isolated x86 environments.</p><p class="abstract"><a href="../resume/resume-en.html">Read my English résumé ↗</a></p></section>
+<nav class="more" aria-label="相关项目"><strong>相关项目</strong><a href="mobile-security.html">iOS 安全监测 SDK <span>↗</span></a><a href="secure-access.html">企业安全接入 SDK <span>↗</span></a></nav>
+<div class="actions"><a class="button" href="../index.html#projects">返回项目列表</a>
+<a class="button" href="#main">回到顶部 ↑</a></div>
+</article>
+</div>
+</main><footer class="wrap footer"><span>© 2026 Jianqiu Gai · Built with engineering judgment & AI</span><span><a href="https://github.com/Kennaki">GitHub</a> · <a href="https://kennaki.github.io/archives/">历史博客</a></span></footer><script src="/js/site-traffic.js" defer></script></body></html>

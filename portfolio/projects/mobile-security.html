@@ -1,1 +1,192 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>接管移动安全 SDK 后的工程化重建 | Jianqiu Gai</title><meta name="description" content="从检测逻辑到持续复检、误报治理和可靠告警。"><link rel="canonical" href="https://kennaki.github.io/portfolio/projects/mobile-security.html"><meta property="og:title" content="接管移动安全 SDK 后的工程化重建"><meta property="og:description" content="从检测逻辑到持续复检、误报治理和可靠告警。"><meta property="og:type" content="website"><meta property="og:url" content="https://kennaki.github.io/portfolio/projects/mobile-security.html"><meta name="theme-color" content="#f6f5f0"><link rel="icon" href="../assets/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../assets/site.css"></head><body><a class="skip" href="#main">跳到正文</a><header class="topbar"><nav class="wrap nav" aria-label="Main navigation"><a class="brand" href="../index.html">盖剑秋<span>ENGINEERING NOTES</span></a><div class="navlinks"><a href="../index.html#projects">精选项目</a><a href="../about.html">关于我</a><a href="../resume/resume-zh.html">简历</a><a href="../index-en.html">EN</a></div></nav></header><main class="wrap" id="main"><header class="article-head"><div class="breadcrumb"><a href="../index.html">项目首页</a> / 项目复盘</div><span class="eyebrow">NATIVE SECURITY · iOS</span><h1>接管移动安全 SDK 后的工程化重建</h1><p class="deck">从检测逻辑到持续复检、误报治理和可靠告警。</p><div class="meta"><span>角色：iOS 研发负责人</span><span>技术：Objective-C · C/C++ · Mach-O</span><span>关注：真实设备行为与宿主稳定性</span></div></header><div class="article-layout"><aside class="toc" aria-label="文章目录"><strong>本文内容</strong><a href="#s1">问题不止是缺少检测项</a><a href="#s2">分层组织检测能力</a><a href="#s3">从符号指针到现代链接结构</a><a href="#s4">运行期需要新的调度方式</a><a href="#s5">让告警能被运维人员理解</a><a href="#s6">用正反例检验检测器</a><a href="#s7">我的贡献与沉淀</a><a href="#s8">Swift 与 SwiftUI 宿主工程</a><a href="#english">English overview</a></aside><article class="prose"><div class="pipeline" aria-label="架构流程"><span>宿主与策略</span><i aria-hidden="true">→</i><span>统一调度</span><i aria-hidden="true">→</i><span>分层检测</span><i aria-hidden="true">→</i><span>命中证据</span><i aria-hidden="true">→</i><span>事件缓存</span><i aria-hidden="true">→</i><span>投递重试</span></div><section id="s1"><h2>问题不止是缺少检测项</h2><p>供应商停止支持后，SDK 仍需应对系统变化、运行期行为及宿主接入问题。我利用 AI 辅助构建增强逻辑，同时把可验证性和宿主稳定性作为交付标准：检测器发现异常只是第一步，证据、调度和上报都必须说得清楚。</p></section><section id="s2"><h2>分层组织检测能力</h2><p>上层负责策略、生命周期和检测编排，Objective-C 检测器提供统一结果，C/C++ 层处理需要接近原生系统的数据。检测覆盖越狱、调试、注入、Hook 与网络环境风险。不同检测信号有不同强度，不能因为出现一个弱信号就给正常设备定性。</p></section><section id="s3"><h2>从符号指针到现代链接结构</h2><p>传统的导入槽检查不能自动覆盖所有现代 Mach-O 结构。我扩展 Chained Fixups 路径，结合原始导入信息和运行时目标做交叉判断，并处理指针认证相关差异。Runtime 层则检查关键方法 IMP 的来源。这些方法各有覆盖范围，需要真实样本与正常样本共同验证。</p></section><section id="s4"><h2>运行期需要新的调度方式</h2><p>启动时完成一次扫描并不足以覆盖后附加等运行期变化。持续全量扫描又会给宿主带来压力。因此把初始化、常规复检、前后台变化和切网触发统一到串行调度中，合并重复触发、错开检查，并在恢复前台时补查到期项目。性能改善需要测量，不能由调度设计直接推导百分比。</p></section><section id="s5"><h2>让告警能被运维人员理解</h2><p>将检测结果收敛为实际命中的证据，减少重复描述和不必要诊断数据。告警缓存设置容量与期限，按目标保留投递状态和重试信息。客户端入队成功与服务端最终入库是两个验证阶段，分别检查才能发现链路问题。</p></section><section id="s6"><h2>用正反例检验检测器</h2><p>测试不仅包括越狱或注入样本，也包括正常设备、撤销异常状态后的恢复及再次触发。对于证书异常、注入发现和实际阻断，使用各自的验收口径。历史试验能力与当前支持能力分开管理，避免把所有曾写过的检测都当成现行功能。</p></section><section id="s7"><h2>我的贡献与沉淀</h2><p>接管并推进 iOS 安全能力增强、运行期调度和稳定性整改，结合 AI 生成实现与人工排障，形成可复现的自测步骤和证据记录。公开复盘聚焦工程取舍，不披露内部策略、检测特征表或客户环境。</p></section><section id="s8"><h2>Swift 与 SwiftUI 宿主工程</h2><p>使用 Swift、SwiftUI 开发安全监测壳子工程，集成原生检测 SDK，在真实设备上核对检测结果与应用生命周期行为。</p></section><section id="english" lang="en"><h2>Rebuilding a mobile runtime security SDK</h2><p class="abstract">After vendor support ended, I used AI-assisted development to rebuild and extend iOS detection logic, then focused on runtime scheduling, real-device validation, false positives and reliable event delivery. I also built the security-monitoring host app with Swift and SwiftUI to integrate the native SDK and validate behavior on real devices.</p><p class="abstract"><a href="../resume/resume-en.html">Read my English résumé ↗</a></p></section><p class="article-note">盖剑秋 · 2026 年整理。本文为个人工程实践复盘，公开内容已省略内部地址、凭据、客户数据和专有实现细节。技术描述以实际承担的工作及已验证范围为准。</p><div class="actions"><a class="button" href="../index.html#projects">返回项目列表</a><a class="button" href="../resume/resume-zh.html">查看简历 ↗</a></div></article></div></main><footer class="wrap footer"><span>© 2026 Jianqiu Gai · Built with engineering judgment & AI</span><span><a href="https://github.com/Kennaki">GitHub</a> · <a href="https://kennaki.github.io/archives/">历史博客</a></span></footer><script src="/js/site-traffic.js" defer></script></body></html>
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>iOS 安全监测 SDK：一次异常，应该发几条告警？ | Jianqiu Gai</title><meta name="description" content="同一风险连续出现、恢复后再次出现，平台应该收到几条告警？从检测调度、状态复位到分路投递，逐层判断。"><link rel="canonical" href="https://kennaki.github.io/portfolio/projects/mobile-security.html"><meta property="og:title" content="iOS 安全监测 SDK：一次异常，应该发几条告警？"><meta property="og:description" content="同一风险连续出现、恢复后再次出现，平台应该收到几条告警？从检测调度、状态复位到分路投递，逐层判断。"><meta property="og:type" content="article"><meta property="og:url" content="https://kennaki.github.io/portfolio/projects/mobile-security.html"><meta name="theme-color" content="#f6f5f0"><link rel="icon" href="../assets/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../assets/site.css"><link rel="stylesheet" href="../assets/reading.css"></head><body><a class="skip" href="#main">跳到正文</a><header class="topbar"><nav class="wrap nav" aria-label="Main navigation"><a class="brand" href="../index.html">盖剑秋<span>ENGINEERING NOTES</span></a><div class="navlinks"><a href="../index.html#projects">精选项目</a><a href="../about.html">关于我</a><a href="../resume/resume-zh.html">简历</a><a href="../index-en.html">EN</a></div></nav></header>
+<main id="main" class="wrap reading">
+<header class="article-head">
+<div class="breadcrumb"><a href="../index.html#projects">工程项目</a>　/　移动安全</div>
+<h1>iOS 安全监测 SDK：一次异常，应该发几条告警？</h1>
+<p class="deck">同一风险连续出现、恢复后再次出现，平台应该收到几条告警？从检测调度、状态复位到分路投递，逐层判断。</p>
+<div class="meta"><span>iOS 端接管与检测增强</span><span>Objective-C · Swift · C/C++ · GCD</span></div>
+</header>
+<div class="article-layout">
+<nav aria-label="文章目录" class="toc"><a class="skip-list" href="#text">跳至正文 ↓</a><strong>本文目录</strong><a href="#part1"><b>01</b>把宿主接入与检测时机分开</a><a href="#part2"><b>02</b>策略请求失败后，SDK 在执行哪一版规则？</a><a href="#part3"><b>03</b>运行期复查怎样安排，才不会挤在启动时</a><a href="#part4"><b>04</b>正常设备上的异常信号，应该留下还是删掉？</a><a href="#part5"><b>05</b>什么时候应该把风险状态复位</a><a href="#part6"><b>06</b>一个接收方成功，另一个失败，队列应该删哪条？</a><a href="#part7"><b>07</b>交付时，我会把验收拆到每个阶段</a><a href="#english" lang="en"><b>EN</b>English overview</a></nav>
+<article class="prose" id="text">
+<div class="chapters"><p><strong>同一部手机连续三轮检测到相同风险，第四轮恢复正常，第五轮风险再次出现。管理平台应该看到几条消息？</strong></p>
+<p>如果每轮都发，平台很难分清是三次独立事件，还是一个持续状态。如果只记住“这台设备已经报过”，第五轮真正的新变化又会被吞掉。</p>
+<p>接手移动安全监测 SDK 后，我把这类问题拆成三层。检测器判断这一次看到了什么，状态判断决定是否生成新事件，投递队列负责把这条事件送到需要它的地方。<strong>检测次数、事件条数和网络请求次数，各自有不同的计数规则。</strong></p>
+<div class="scroll" role="region" aria-label="数据表格" tabindex="0"><table>
+<thead>
+<tr>
+<th>项目速览</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>我的工作</td>
+<td>接管 iOS 端安全能力，推进检测增强、运行期调度、误报排查和上报验证，使用 AI 辅助部分实现与资料整理</td>
+</tr>
+<tr>
+<td>宿主约束</td>
+<td>SDK 与业务共用进程。检查要覆盖启动后的变化，也要给宿主留下启动、交互和网络资源</td>
+</tr>
+<tr>
+<td>技术路径</td>
+<td>Objective-C 接口与 Swift 示例，C/C++ 检测组件，GCD 调度，按目标保存的本地事件队列</td>
+</tr>
+<tr>
+<td>可核实结果</td>
+<td>形成策略驱动的复查与投递链路，留有正常设备校准、运行期状态复位和分阶段构建记录</td>
+</tr>
+</tbody></table></div>
+<span id="s1" class="legacy"></span><span id="s2" class="legacy"></span><span id="s8" class="legacy"></span><h2 id="part1">01　把宿主接入与检测时机分开</h2>
+<p>供应商停止支持后，已有宿主仍在使用原来的接口。我需要在维护接入方式的同时，解决一个持续出现的问题。用户可能在启动很久之后才换网络、进入子应用，或者遇到运行环境变化。初始化检查无法覆盖后面发生的事。</p>
+<p>在 Swift 示例工程中，封装层先取得 <code>SandboxMonitor</code> 单例，传入接入参数。应用完成登录后再绑定用户，进入和退出子应用也有独立接口。这个顺序意味着 SDK 初始化时未必知道最终用户，更不能把当时的账户信息永久绑定给每个后续异步结果。</p>
+<figure class="diagram wide">
+<a class="drawing" href="../assets/mobile-security/01-architecture.svg" target="_blank" rel="noopener" aria-label="新窗口查看原图 · 安全监测架构">
+<img width="500" height="827" alt="安全监测架构" loading="lazy" src="../assets/mobile-security/01-architecture.svg"></a>
+<figcaption>安全监测架构 <a href="../assets/mobile-security/01-architecture.svg" target="_blank" rel="noopener">查看原图 ↗</a></figcaption>
+</figure>
+<p>用户上下文在专用队列里更新。新旧用户相同就跳过重复处理，发生变化则递增一个版本号。部分用户相关请求发出时带上当时的版本，回调时再比较。这样，即便上一个用户的请求晚到，也有依据判断它是否仍适用于当前用户。这个保护只覆盖接入了版本检查的路径。</p>
+<p>策略和投递目标也要分开理解。子应用启动后可能增加告警接收方，检测策略仍由主策略入口决定。否则，同一设备仅仅切换了业务页面，检测范围就可能跟着请求发往哪里而改变。</p>
+<h2 id="part2">02　策略请求失败后，SDK 在执行哪一版规则？</h2>
+<p>对接入方来说，“获取策略失败”还不足以解释当前行为。设备上可能有上一次成功保存的策略，也可能从未收到过有效配置。两种情况下，界面都可能提示网络异常，实际启用的检查项却不同。</p>
+<figure class="diagram wide">
+<a class="drawing" href="../assets/mobile-security/04-policy.svg" target="_blank" rel="noopener" aria-label="新窗口查看原图 · 策略刷新">
+<img width="556" height="990" alt="策略刷新" loading="lazy" src="../assets/mobile-security/04-policy.svg"></a>
+<figcaption>策略刷新 <a href="../assets/mobile-security/04-policy.svg" target="_blank" rel="noopener">查看原图 ↗</a></figcaption>
+</figure>
+<p>请求入口检查应用是否处于后台、已有请求是否在途，以及最近成功时间和重试期限。普通刷新可以复用近期结果；强制刷新遇到在途请求，则按上下文记录后续处理。在线请求失败使用分档等待，离线时还可以等网络变化唤起刷新。</p>
+<p>成功响应写入本地缓存并附上完整性校验信息。读取时先重设开关，再根据缓存是否可用走不同分支。</p>
+<div class="scroll" role="region" aria-label="数据表格" tabindex="0"><table>
+<thead>
+<tr>
+<th>状态</th>
+<th>SDK 行为</th>
+<th>排查时需要确认</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>取得新策略</td>
+<td>解析并应用开关</td>
+<td>本次请求是否成功，开关是否生效</td>
+</tr>
+<tr>
+<td>刷新失败但缓存仍可用</td>
+<td>保留可用策略，记录更新失败</td>
+<td>当前运行的是否是上一版</td>
+</tr>
+<tr>
+<td>没有可用缓存或校验失败</td>
+<td>启用一组保守默认项</td>
+<td>哪些项目还需要额外基线或权限</td>
+</tr>
+</tbody></table></div>
+<p>模型会发布策略快照，宿主可以区分策略来源、刷新结果和失败原因。这里有个很实际的好处。遇到“为什么这个功能还在检查”时，可以先核对快照，再决定要查网络、解析逻辑还是调度器。</p>
+<span id="s4" class="legacy"></span><h2 id="part3">03　运行期复查怎样安排，才不会挤在启动时</h2>
+<p>我把启动、周期到期、应用重新激活和网络变化放在同一张时序图里看。它们可能在短时间内连续发生。每个入口都直接发起完整扫描，会把相同工作堆在宿主最忙的时候。</p>
+<p><code>SGSafeCore</code> 用一条 utility 优先级的串行队列管理调度状态。它记录自己的创建时刻，按策略决定是否需要定时器。首轮到期后，静态项目、越狱、调试、运行期注入和代理检查按条件展开，部分检查之间留出间隔。具体检测仍可异步执行，完成后再回到调度队列推进下一步。</p>
+<figure class="diagram wide">
+<a class="drawing" href="../assets/mobile-security/02-round.svg" target="_blank" rel="noopener" aria-label="新窗口查看原图 · 错峰复检">
+<img width="691" height="1000" alt="错峰复检" loading="lazy" src="../assets/mobile-security/02-round.svg"></a>
+<figcaption>错峰复检 <a href="../assets/mobile-security/02-round.svg" target="_blank" rel="noopener">查看原图 ↗</a></figcaption>
+</figure>
+<p><strong>这里串行管理的是“下一步该做什么”。</strong> 例如，一轮尚未结束时再收到检查请求，可以先记下一次待处理需求。等这一轮完成，再判断是否继续。它能合并重复触发，同时允许耗时工作离开主线程。</p>
+<p>早期和常规阶段使用不同间隔，定时器按下一次到期时间重新安排。进入后台会取消周期定时器；返回前台先看首轮是否完成，再判断哪些项目已经到期。切网时重点复核代理和证书环境。若首轮还没结束，可以先记下网络复核需求。</p>
+<p>这种安排的代价是风险出现与下一次采样之间存在时间差。是否值得缩短间隔，需要看真实设备上每一轮的耗时和资源占用。我会把冷启动、前台持续使用、后台恢复和频繁切网分开测，观察唤醒次数、CPU、内存与网络请求。现有记录不足以给出节电百分比。</p>
+<span id="s3" class="legacy"></span><h2 id="part4">04　正常设备上的异常信号，应该留下还是删掉？</h2>
+<p>一次正常设备校准中，日志显示有不少线程没有名字。如果把这个比例直接当成注入风险，同一个宿主只要启动了不同的后台任务，就可能改变安全结论。</p>
+<p>当前线程检测实现保留线程总数和未命名线程比例作为观测信息。最终风险判断读取的是独立的可疑线程结果。这让工程人员仍能用统计值排查现场，又避免把普通的数量变化直接变成告警。</p>
+<p>不同检查的证据也不能混用。</p>
+<ul>
+<li><strong>越狱与调试</strong>需要区分主检查结果、补充证据与持续状态。主检查暂时未命中时，后续检查未完成，不能先宣布风险消失。</li>
+<li><strong>运行期注入与 Hook</strong>需要分别看加载镜像、方法实现来源和原生导入信息。工程里既有传统导入槽处理，也有现代 Mach-O 链式修复结构的处理。两条路径观察的对象不同，验证时须分别保留正常对照和命中样本。</li>
+<li><strong>代理和证书</strong>需要区分配置变化、证据采集失败、与基线不匹配，以及实际通信被拒绝。业务层探测与 SDK 上报连接使用的信任委托分别作判断。只凭一条风险记录，无法证明通信已被阻断。</li>
+</ul>
+<p>旧的测试记录里有一项很值得保留的细节。导入槽检查出现过符合预期的正例，记录同时注明重复运行时未能稳定复现。在这种情况下，我会保留样本、版本与验证条件，把“能观察到”和“能稳定复现”分开写。</p>
+<span id="s6" class="legacy"></span><h2 id="part5">05　什么时候应该把风险状态复位</h2>
+<p>回到开头的问题。以越狱状态这条路径为例，第一次确认风险会标记为活跃；持续处于同一状态时，重复检查不会反复创建相同告警。主检查未命中后，还要让补充检查完成，确认恢复才会发出状态消失的消息。</p>
+<p>下面是通用状态判断中的实际片段。调用方可以提供风险指纹，判断时同时看上一轮是否处于活跃状态，以及本次证据是否发生变化。</p>
+<pre tabindex="0"><code class="language-objc">BOOL shouldReport = !wasActive || ![previousFingerprint isEqualToString:normalizedFingerprint];
+if (!shouldReport) {
+    return NO;
+}
+</code></pre>
+<p>越狱状态使用持久化标志，传入的指纹为空。代理有自己的端点判断，其他类别可以用不同指纹区分变化。因此，这个例子不能直接套到每一种风险上。</p>
+<div class="scroll" role="region" aria-label="数据表格" tabindex="0"><table>
+<thead>
+<tr>
+<th>轮次</th>
+<th>完整检测结论</th>
+<th>按这条路径生成的状态消息</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>第一轮</td>
+<td>从正常变为异常</td>
+<td>首次风险</td>
+</tr>
+<tr>
+<td>第二、三轮</td>
+<td>相同异常持续</td>
+<td>不重复生成</td>
+</tr>
+<tr>
+<td>第四轮</td>
+<td>主检查和补充检查均确认恢复</td>
+<td>风险消失</td>
+</tr>
+<tr>
+<td>第五轮</td>
+<td>再次发现异常</td>
+<td>新一轮风险</td>
+</tr>
+</tbody></table></div>
+<p>这个例子按代码推演得到 <strong>两次风险出现，一次恢复，共三条状态消息</strong>。它描述的是事件生成。设备断网时，管理平台实际看到的数量和时间还取决于投递结果。</p>
+<p>历史测试中，运行期注入场景记录过同一进程内的风险出现、恢复和再次告警。越狱专项文档则只确认了持续异常状态下的去重，恢复和再次触发仍列为待验证。两类检查的验收结论不能互相借用。</p>
+<span id="s5" class="legacy"></span><h2 id="part6">06　一个接收方成功，另一个失败，队列应该删哪条？</h2>
+<p>当子应用在线且附加路由开启时，同一次事件需要发往两个目标。若只保留一个“已发送”标志，先成功的一路可能让另一路失去补传机会。若每次整体重发，又会给已成功的一路制造重复请求。</p>
+<p>安全核心用同一事件时间分别生成路由项。队列在串行 I/O 队列上更新，清理过期记录，按数量和序列化字节限制裁剪，再尝试加密写入文件。读取时先校验完整性。磁盘写入可能失败，入队回调也没有给出独立的落盘成功证明。</p>
+<figure class="diagram wide">
+<a class="drawing" href="../assets/mobile-security/03-event.svg" target="_blank" rel="noopener" aria-label="新窗口查看原图 · 部分成功与补传">
+<img width="976" height="706" alt="部分成功与补传" loading="lazy" src="../assets/mobile-security/03-event.svg"></a>
+<figcaption>部分成功与补传 <a href="../assets/mobile-security/03-event.svg" target="_blank" rel="noopener">查看原图 ↗</a></figcaption>
+</figure>
+<p>补传入口里有个容易从方法名看错的地方。<code>dequeueAllEvents</code> 返回待处理项的副本。只有对应接口返回成功，代码才删除那一路记录。失败时保留待处理项并记录重试信息。另一个受同步保护的集合按事件时间、类型和路由识别正在发送的请求，减少定时器和网络变化同时触发造成的重复发送。</p>
+<p>这里还有一道信息边界。端侧需要详细证据方便排查，管理平台需要可读的判定说明。协议适配器在构造上报对象时去掉部分原始诊断字段，保留面向运营人员的说明。磁盘保护、上传字段选择与网络传输保护分别生效，不能相互替代。</p>
+<span id="s7" class="legacy"></span><h2 id="part7">07　交付时，我会把验收拆到每个阶段</h2>
+<p>我用 Swift 和 SwiftUI 示例宿主复核 SDK 接口与应用生命周期。开发过程中，AI 可以协助生成实现、整理调用路径和测试材料。哪些信号只应记录、哪些变化应产生告警，以及怎么验证一次补传，仍要回到真实设备和协议结果判断。</p>
+<p>现有真机记录证实过安装、冷启动和设备标识检查，也明确列出当轮没有执行的策略获取步骤。后续调度改造有构建记录，仍需补足真实设备上的持续运行和功耗对照。对我来说，这几项的验收凭据不同。</p>
+<div class="scroll" role="region" aria-label="数据表格" tabindex="0"><table>
+<thead>
+<tr>
+<th>要回答的问题</th>
+<th>需要看到的证据</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>检测是否成立</td>
+<td>同版正常对照与异常样本</td>
+</tr>
+<tr>
+<td>状态是否正确</td>
+<td>同进程内持续、恢复、再次发生的事件序列</td>
+</tr>
+<tr>
+<td>补传是否正确</td>
+<td>两路分别成功或失败后的队列变化、重启后的留存情况</td>
+</tr>
+<tr>
+<td>平台是否收到</td>
+<td>客户端响应与服务端入库记录对应</td>
+</tr>
+<tr>
+<td>宿主是否承受得住</td>
+<td>相同设备、负载和时长下的资源测量</td>
+</tr>
+</tbody></table></div>
+<p>一条告警真正有用，既要能解释它为什么出现，也要能解释它为什么没有重复出现，以及它最后送到了哪里。这是我接手这套 SDK 后最重视的交付标准。</p></div>
+<section id="english" lang="en"><h2>Rebuilding a mobile runtime security SDK</h2><p class="abstract">After vendor support ended, I used AI-assisted development to rebuild and extend iOS detection logic, then focused on runtime scheduling, real-device validation, false positives and reliable event delivery. I also built the security-monitoring host app with Swift and SwiftUI to integrate the native SDK and validate behavior on real devices.</p><p class="abstract"><a href="../resume/resume-en.html">Read my English résumé ↗</a></p></section>
+<nav class="more" aria-label="相关项目"><strong>相关项目</strong><a href="secure-access.html">企业安全接入 SDK <span>↗</span></a><a href="api-security.html">API 实时监测与安全分析 <span>↗</span></a></nav>
+<div class="actions"><a class="button" href="../index.html#projects">返回项目列表</a>
+<a class="button" href="#main">回到顶部 ↑</a></div>
+</article>
+</div>
+</main><footer class="wrap footer"><span>© 2026 Jianqiu Gai · Built with engineering judgment & AI</span><span><a href="https://github.com/Kennaki">GitHub</a> · <a href="https://kennaki.github.io/archives/">历史博客</a></span></footer><script src="/js/site-traffic.js" defer></script></body></html>
