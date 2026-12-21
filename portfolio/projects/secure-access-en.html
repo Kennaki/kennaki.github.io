@@ -1,0 +1,198 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>The gateway connected. Why can’t the app reach its service? | Jianqiu Gai</title><meta name="description" content="A gateway reports success while a service remains unreachable. Trace a request through authorization, local port mappings and proxy I/O."><link rel="canonical" href="https://kennaki.github.io/portfolio/projects/secure-access-en.html"><meta property="og:title" content="The gateway connected. Why can’t the app reach its service?"><meta property="og:description" content="A gateway reports success while a service remains unreachable. Trace a request through authorization, local port mappings and proxy I/O."><meta property="og:type" content="article"><meta property="og:url" content="https://kennaki.github.io/portfolio/projects/secure-access-en.html"><meta name="theme-color" content="#f6f5f0"><link rel="icon" href="../assets/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../assets/site.css"><link rel="stylesheet" href="../assets/reading.css"><link rel="stylesheet" href="../assets/reading-en.css"><link rel="alternate" hreflang="zh-CN" href="https://kennaki.github.io/portfolio/projects/secure-access.html"><link rel="alternate" hreflang="en" href="https://kennaki.github.io/portfolio/projects/secure-access-en.html"></head><body><a class="skip" href="#main">Skip to content</a><header class="topbar"><nav class="wrap nav" aria-label="Main navigation"><a class="brand" href="../index-en.html">Jianqiu Gai<span>ENGINEERING NOTES</span></a><div class="navlinks"><a href="../index-en.html#projects">Projects</a><a href="../about-en.html">About</a><a href="../resume/resume-en.html">Résumé</a><a href="secure-access.html" hreflang="zh-CN">中文</a></div></nav></header>
+<main class="wrap reading" id="main">
+<header class="article-head">
+<div class="breadcrumb"><a href="../index-en.html#projects">Projects</a>　/　Networking</div>
+<h1>The gateway connected. Why can’t the app reach its service?</h1><p class="deck">A gateway reports success while a service remains unreachable. Trace a request through authorization, local port mappings and proxy I/O.</p>
+<div class="meta"><span>iOS integration and native networking</span><span>Objective-C++ · OpenSSL · kqueue · GCD</span></div>
+</header>
+<div class="article-layout">
+<nav class="toc" aria-label="On this page"><a class="skip-list" href="#text">Skip to article ↓</a><strong>On this page</strong><a href="#part1"><b>01</b>What exactly succeeded?</a><a href="#part2"><b>02</b>One Objective-C call starts two asynchronous tasks</a><a href="#part3"><b>03</b>Listeners can fail independently on the same gateway</a><a href="#part4"><b>04</b>What kqueue can tell the proxy</a><a href="#part5"><b>05</b>When Wi-Fi, cellular and foreground events overlap</a><a href="#part6"><b>06</b>When a wait times out, has the old connection stopped?</a><a href="#part7"><b>07</b>Turning a field report into a reproducible investigation</a></nav>
+<article class="prose" id="text">
+<div class="chapters"><p><strong>The connection callback reports success. The app immediately requests a service port and still cannot reach the service. Both results can be correct.</strong></p>
+<p>The iOS secure access SDK I maintained had three jobs. It established a secure channel to an enterprise gateway, mapped authorized resources to local listening ports and proxied requests from the host app. A connection callback covered only part of that path.</p>
+<p>Consider someone working in the field. They leave a site with Wi-Fi, cross an area with poor cellular coverage, pass through a tunnel and return to the app. They want to resume an operation. In that time the SDK may have seen several network path changes and an app activation while an earlier connection was still shutting down.</p>
+<div class="scroll" role="region" tabindex="0" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Project at a glance</th>
+<th>What it involved</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>My role</td>
+<td>Maintain the iOS integration layer and native networking code. Trace reconnection issues through callbacks, port mappings and resource cleanup.</td>
+</tr>
+<tr>
+<td>Stack</td>
+<td>Objective-C, Objective-C++, C/C++, OpenSSL, sockets, kqueue and GCD.</td>
+</tr>
+<tr>
+<td>Engineering focus</td>
+<td>Distinguish gateway status from resource availability, limit repeated reconnects and check cleanup order across threads.</td>
+</tr>
+<tr>
+<td>Evidence</td>
+<td>Source and historical incident records explain the mechanisms. Comparable field regression data for recovery times and success rates is still missing.</td>
+</tr>
+</tbody></table></div>
+<h2 id="part1">What exactly succeeded?</h2>
+<p>The host configures a gateway and its resources through <code>SSAGClient</code>. It requests a connection by gateway ID. After the callback it asks for a local port by resource ID. The two calls both take an identifier, but each identifies a different object.</p>
+<figure class="diagram wide">
+<a href="../assets/en/secure-access/01.svg" class="drawing" target="_blank" rel="noopener" aria-label="Open full image · From the host to the gateway">
+<img width="1187" height="714" src="../assets/en/secure-access/01.svg" loading="lazy" alt="From the host to the gateway"></a>
+<figcaption>From the host to the gateway <a href="../assets/en/secure-access/01.svg" target="_blank" rel="noopener">Full size ↗</a></figcaption>
+</figure>
+<div class="scroll" role="region" tabindex="0" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Observation</th>
+<th>What it establishes</th>
+<th>What remains open</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>OS reports network availability</td>
+<td>A network path exists.</td>
+<td>Can it reach this gateway?</td>
+</tr>
+<tr>
+<td>Gateway callback succeeds</td>
+<td>The SDK took the success path.</td>
+<td>Was the resource authorized? Did its listener start?</td>
+</tr>
+<tr>
+<td>Local port returned</td>
+<td>The SDK found a mapping.</td>
+<td>Is the listener still valid? Can the proxy forward data?</td>
+</tr>
+<tr>
+<td>Service responds</td>
+<td>This request completed.</td>
+<td>Will it still work after a network change?</td>
+</tr>
+</tbody></table></div>
+<p>One recurring symptom in the troubleshooting notes was a true connection flag paired with an unusable port. The native authentication response handler explains how that combination can arise.</p>
+<h2 id="part2">One Objective-C call starts two asynchronous tasks</h2>
+<p>A gateway can have a direct address or require DNS resolution. On the general hostname path, the SDK checks cached candidates by address family, tests reachability and uses the system resolver as needed. Reusing an address can save a lookup. The connection still has to pass the handshake and application authentication.</p>
+<p>For the SSL connection path, the upper layer creates a local socket pair as a control channel. It then launches one task to run <code>VPNStart</code> and another to wait for control messages.</p>
+<figure class="diagram wide">
+<a href="../assets/en/secure-access/02.svg" class="drawing" target="_blank" rel="noopener" aria-label="Open full image · Connection and authentication">
+<img width="910" height="1034" src="../assets/en/secure-access/02.svg" loading="lazy" alt="Connection and authentication"></a>
+<figcaption>Connection and authentication <a href="../assets/en/secure-access/02.svg" target="_blank" rel="noopener">Full size ↗</a></figcaption>
+</figure>
+<p>The first task handles TCP setup, the TLS handshake and application authentication. On the IPv4 path, when a nonblocking connect is pending, the code waits for readiness with kqueue and reads the socket error to determine the outcome. It temporarily sets send and receive timeouts during the handshake and restores the original settings on success. The native layer then sends the authentication request and continues into its network event loop.</p>
+<p>The second task reads the control channel. On an authentication response it tries to cache service mappings for the current gateway, updates connection state and invokes the completion callback. It also handles disconnect messages and read failures.</p>
+<p>These timelines matter when measuring latency. The native entry point runs a long-lived event loop and can return close to the end of a session. Using that return time as the end of initial connection setup would include much of the session lifetime.</p>
+<h2 id="part3">Listeners can fail independently on the same gateway</h2>
+<p>A gateway’s access control list can authorize multiple resources. The SDK tries to start a local listener for each one. It records the remote address, destination port and actual local port in a mapping table.</p>
+<p>This branch in <code>proxy.mm</code> is easy to overlook.</p>
+<pre tabindex="0"><code class="language-cpp">ListenPort *l = listenport_new(sslcon-&gt;client, acl, sslcon, portmap);
+if (!l) {
+    continue;
+}
+</code></pre>
+<p><em>Excerpt from the original branch with one diagnostic line omitted.</em></p>
+<p>If one listener fails, the loop continues. Suppose a gateway authorizes two services. The first listener starts and the second fails. The control channel can still receive the authentication result. The first service may work while the second has no port to return. This scenario follows from the code. It does not establish that a listener failure caused a particular field incident.</p>
+<h3>Three places that remember a port</h3>
+<div class="scroll" role="region" tabindex="0" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Location</th>
+<th>Stored value</th>
+<th>How it is used</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Historical mapping</td>
+<td>Last port used for a resource</td>
+<td>Try to reuse that port when creating the next listener.</td>
+</tr>
+<tr>
+<td>Native mapping table</td>
+<td>Destinations successfully registered in this session and their actual local ports</td>
+<td>Look up a mapping by address and port.</td>
+</tr>
+<tr>
+<td>Objective-C cache</td>
+<td>Lookup result associated with gateway, resource ID, destination address and port</td>
+<td>Avoid repeated lookups. A cache hit still requires a connection flag check.</td>
+</tr>
+</tbody></table></div>
+<p>A cache hit saves a cross-layer lookup. A port number carries no connection lifetime information. A new session can reuse the same number after the old connection closes. Even when the value stays the same, I need to trace it back to the authorization and listener that produced it.</p>
+<p>The implementation removes individual entries on specific invalidation paths and consults the native table on a miss. The bulk cache clear in the reconnect path is disabled. There is no basis for assuming every network switch refreshes all port mappings.</p>
+<h2 id="part4">What kqueue can tell the proxy</h2>
+<p>When the app connects to a local listening port, the proxy accepts the connection and arranges to forward traffic to the gateway. It must handle local app connections, listening sockets, the control channel, SSL connections and pool notifications at the same time.</p>
+<p><code>CheckAvailability</code> submits the relevant read and write interests to kqueue. On return, the code records readiness on the corresponding connection objects. The native loop processes listeners, client reads and writes, server I/O and control messages, checking the exit flag between stages.</p>
+<p>A readable descriptor may mean that data arrived or that the peer closed the connection. Readiness gives the loop a chance to act. The read result and protocol state determine the next action.</p>
+<p>The implementation still builds event tables, iterates over connections and processes state. A performance comparison would need wait time, CPU usage and first-byte latency under the same connection count, active fraction and request load. The choice of kqueue alone supports no throughput claim.</p>
+<h2 id="part5">When Wi-Fi, cellular and foreground events overlap</h2>
+<p>Imagine a phone leaving Wi-Fi coverage, briefly going offline and then switching to cellular. At the same time the app returns to the foreground and asks for a port. A full reconnect on every notification could interleave several disconnect and connect operations.</p>
+<figure class="diagram wide">
+<a href="../assets/en/secure-access/03.svg" class="drawing" target="_blank" rel="noopener" aria-label="Open full image · Network changes and reconnect timing">
+<img width="992" height="1524" src="../assets/en/secure-access/03.svg" loading="lazy" alt="Network changes and reconnect timing"></a>
+<figcaption>Network changes and reconnect timing <a href="../assets/en/secure-access/03.svg" target="_blank" rel="noopener">Full size ↗</a></figcaption>
+</figure>
+<p>The path monitor distinguishes the initial state, Wi-Fi, cellular and offline. The first observation establishes the baseline. Subsequent changes in category trigger processing. A serial state queue increments a sequence number for the event. About half a second later the task compares its sequence with the latest one and skips superseded work.</p>
+<p>A second limit applies at reconnect entry. If less than two seconds have elapsed since the previous start, the SDK defers the check for the remaining interval. It then checks for a reconnect already in progress. After the preconditions pass, it records the new state while holding the lock.</p>
+<pre tabindex="0"><code class="language-objc">self.lastReconnectTime = now;
+self.isReconnecting = YES;
+int gatewayId = self.currentGatewayId;
+
+[self.stateLock unlock];
+</code></pre>
+<p>The sequence check coalesces closely spaced notifications. The fixed minimum interval limits how often reconnects can start. The delay does not grow exponentially with failures.</p>
+<p>Two other triggers operate independently of the network sequence. The app records when it loses active status and considers elapsed time and network state on reactivation. The end of a phone call can also schedule a delayed reconnect. Both paths matter even when the network type stays the same.</p>
+<h2 id="part6">When a wait times out, has the old connection stopped?</h2>
+<p>A caller reaching its deadline tells me when it stopped waiting. A read, handshake or cleanup operation underneath it has its own exit conditions.</p>
+<div class="scroll" role="region" tabindex="0" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Wait in the code</th>
+<th>Scope</th>
+<th>What it leaves out</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Port lookup, about 10 seconds</td>
+<td>Poll connection status while disconnected before trying the port lookup.</td>
+<td>The complete gateway setup time.</td>
+</tr>
+<tr>
+<td>Disconnect, 4 seconds</td>
+<td>Semaphore wait after the management API returns.</td>
+<td>Synchronous waiting inside the API.</td>
+</tr>
+<tr>
+<td>Connect, 20 seconds</td>
+<td>Outer reconnect task waiting for an asynchronous result.</td>
+<td>Expiry does not automatically cancel the underlying work.</td>
+</tr>
+<tr>
+<td>Handshake I/O, 15 seconds</td>
+<td>Temporary socket options on the main connection path.</td>
+<td>End-to-end time from resolution to a working service.</td>
+</tr>
+</tbody></table></div>
+<p>Disconnect deserves a closer look. The upper layer sends a control message and waits for the read to end or fail. The native loop also has to signal the pool to exit, handle the pool control channel, remove business connections and listeners, and clean up SSL and control resources.</p>
+<figure class="diagram wide">
+<a href="../assets/en/secure-access/04.svg" class="drawing" target="_blank" rel="noopener" aria-label="Open full image · Disconnect and cleanup">
+<img width="669" height="921" src="../assets/en/secure-access/04.svg" loading="lazy" alt="Disconnect and cleanup"></a>
+<figcaption>Disconnect and cleanup <a href="../assets/en/secure-access/04.svg" target="_blank" rel="noopener">Full size ↗</a></figcaption>
+</figure>
+<p>Historical notes describe a crash while releasing a control connection. The reviewed code adds null and closed-state checks, mutual exclusion and diagnostics. I also trace cleanup back through its callers. Who owns the object? When does the final asynchronous access occur? After which step is release safe? A lock in the release function answers only part of that lifecycle question.</p>
+<p>Likewise, a network sequence number tells us which notification is newer. To decide whether a late callback may update the current connection state, we also need to identify the connection attempt it belongs to. I could not establish that every callback performs that check.</p>
+<h2 id="part7">Turning a field report into a reproducible investigation</h2>
+<p>For a report such as “I switched networks and the app says I’m online, but the page never opens,” I would investigate in this order.</p>
+<ol>
+<li><strong>Build a timeline.</strong> Align network changes, foreground activation, call termination and the service request.</li>
+<li><strong>Locate the connection outcome.</strong> Compare address selection, TLS handshake, authentication response and the upper-layer completion callback.</li>
+<li><strong>Follow the affected resource.</strong> Check that its authorization, listener result, native mapping and cached port all refer to the same session.</li>
+<li><strong>Verify both recovery and shutdown.</strong> Confirm recovery with an actual service response, then check whether the old control endpoint, pool tasks and listeners have exited.</li>
+</ol>
+<p>The project retains single-client and multi-client examples, reconnection incident notes and the native cleanup paths. They support this investigation method. Demonstrating stability after a fix would require repeated network changes, extended offline periods, overlapping app transitions and interrupted connections on the same build, measuring time to service recovery, callback counts and resource use for every run.</p>
+<p>I now reserve “connected” for gateway state. The user’s operation has recovered only when a request to the intended resource completes.</p></div>
+<nav class="more" aria-label="Related projects"><strong>Related projects</strong><a href="mobile-security-en.html">iOS security monitoring SDK <span>↗</span></a><a href="huami-en.html">Shared device connectivity at Huami <span>↗</span></a></nav>
+<div class="actions"><a class="button" href="../index-en.html#projects">All projects</a><a class="button" href="#main">Back to top ↑</a></div>
+</article>
+</div>
+</main><footer class="wrap footer"><span>© 2026 Jianqiu Gai · Built with engineering judgment & AI</span><span><a href="https://github.com/Kennaki">GitHub</a> · <a href="https://kennaki.github.io/archives/">Blog archive</a></span></footer><script src="/js/site-traffic.js" defer></script></body></html>

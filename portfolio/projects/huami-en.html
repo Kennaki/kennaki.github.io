@@ -1,0 +1,78 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>What watch faces and world clocks can share at Huami | Jianqiu Gai</title><meta name="description" content="Watch faces and world clocks have different rules. Where should their shared Bluetooth connectivity end and feature logic begin?"><link rel="canonical" href="https://kennaki.github.io/portfolio/projects/huami-en.html"><meta property="og:title" content="What watch faces and world clocks can share at Huami"><meta property="og:description" content="Watch faces and world clocks have different rules. Where should their shared Bluetooth connectivity end and feature logic begin?"><meta property="og:type" content="article"><meta property="og:url" content="https://kennaki.github.io/portfolio/projects/huami-en.html"><meta name="theme-color" content="#f6f5f0"><link rel="icon" href="../assets/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../assets/site.css"><link rel="stylesheet" href="../assets/reading.css"><link rel="stylesheet" href="../assets/reading-en.css"><link rel="alternate" hreflang="zh-CN" href="https://kennaki.github.io/portfolio/projects/huami.html"><link rel="alternate" hreflang="en" href="https://kennaki.github.io/portfolio/projects/huami-en.html"></head><body><a class="skip" href="#main">Skip to content</a><header class="topbar"><nav class="wrap nav" aria-label="Main navigation"><a class="brand" href="../index-en.html">Jianqiu Gai<span>ENGINEERING NOTES</span></a><div class="navlinks"><a href="../index-en.html#projects">Projects</a><a href="../about-en.html">About</a><a href="../resume/resume-en.html">Résumé</a><a href="huami.html" hreflang="zh-CN">中文</a></div></nav></header>
+<main class="wrap reading" id="main">
+<header class="article-head">
+<div class="breadcrumb"><a href="../index-en.html#projects">Projects</a>　/　Wearables</div>
+<h1>What watch faces and world clocks can share at Huami</h1><p class="deck">Watch faces and world clocks have different rules. Where should their shared Bluetooth connectivity end and feature logic begin?</p>
+<div class="meta"><span>iOS Developer and project lead for device feature modularization</span><span>Swift · SwiftUI · Bluetooth · CBB</span></div>
+</header>
+<div class="article-layout">
+<nav class="toc" aria-label="On this page"><a class="skip-list" href="#text">Skip to article ↓</a><strong>On this page</strong><a href="#part1"><b>01</b>Two features, one connection</a><a href="#part2"><b>02</b>How much should a connectivity component know?</a><a href="#part3"><b>03</b>Testing the boundary with an unavailable device</a><a href="#part4"><b>04</b>Breaking down the work as project lead</a><a href="#part5"><b>05</b>What the project left behind</a></nav>
+<article class="prose" id="text">
+<div class="chapters"><p>A watch face and a world clock both interact with a wearable. How much code should they share? If we replaced one of those features, which parts of the implementation should survive?</p>
+<p><strong>Huami, Nanjing · iOS Developer and project lead for device feature modularization · January 2020–April 2022</strong></p>
+<p>I developed and maintained health, watch face, Labs and world clock features in Mi Fit and Zepp, and worked on Bluetooth device integration. As project lead, I investigated and implemented an approach to extracting reusable device connectivity into shared components (CBB).</p>
+<h2 id="part1">Two features, one connection</h2>
+<p>On the watch face screen, users care about the design they selected. In the world clock, they care about the cities they want to follow. Both operations may involve a device, yet the connection code has little reason to know what a watch face or a city means.</p>
+<p>The example below illustrates the design question we faced. It compares responsibilities without prescribing a call sequence for either feature.</p>
+<div class="scroll" role="region" tabindex="0" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Where the decision belongs</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Which face is selected, and how should the screen show it?</td>
+<td>The watch face presentation layer.</td>
+</tr>
+<tr>
+<td>What does an edit to the city list mean?</td>
+<td>World clock business logic.</td>
+</tr>
+<tr>
+<td>When an operation needs the device, what connection state can the feature observe?</td>
+<td>The contract between the feature and the connectivity component.</td>
+</tr>
+<tr>
+<td>If the device is temporarily unavailable, should the app retain the selection or prompt the user?</td>
+<td>The feature decides what to do. The screen presents the outcome.</td>
+</tr>
+</tbody></table></div>
+<p>The last row is the interesting one. The connection component knows something about the device. What that information means for a person depends on what they just tried to do. Encoding every screen’s response in the shared component could make each new feature a change to connection code.</p>
+<h2 id="part2">How much should a connectivity component know?</h2>
+<p>We used MVVM to separate rendering from presentation state and Clean Architecture to reason about dependencies between business rules and device connectivity. I was responsible for defining component boundaries and interface contracts. Three kinds of change help explain where those boundaries belong.</p>
+<figure class="diagram">
+<a href="../assets/en/huami/01.svg" class="drawing" target="_blank" rel="noopener" aria-label="Open full image · Responsibilities in the device stack">
+<img width="258" height="442" src="../assets/en/huami/01.svg" loading="lazy" alt="Responsibilities in the device stack"></a>
+<figcaption>Responsibilities in the device stack <a href="../assets/en/huami/01.svg" target="_blank" rel="noopener">Full size ↗</a></figcaption>
+</figure>
+<p><em>Figure 1. A view of responsibilities. Lines show where the responsibilities meet, without specifying dependency or call direction in the code.</em></p>
+<p><strong>Presentation changes.</strong> I used Swift and SwiftUI for feature development. The presentation layer handles user interactions and visible state. Changing how a selected watch face is highlighted should ideally stay within that layer.</p>
+<p><strong>Business changes.</strong> A feature decides when to use a device capability and how to continue after receiving a result. The Bluetooth connection code has no need to implement city selection rules.</p>
+<p><strong>Device changes.</strong> Bluetooth integration involves device-specific details. As I extracted shared functionality, I distinguished changes the component could absorb internally from changes that affected the meaning of a result. A change in meaning requires another look at caller expectations.</p>
+<p>The question behind each boundary was which component needed to know about another. A feature uses connectivity through an agreed interface. Shared code should depend as little as possible on how a screen displays its state. I wanted developers replacing a screen or changing device integration to be able to tell what else needed checking.</p>
+<h2 id="part3">Testing the boundary with an unavailable device</h2>
+<p>Suppose a user has made a selection, but the device is unavailable at the point of interaction. Three questions expose the division of responsibility.</p>
+<ol>
+<li><strong>What can the connection component establish?</strong> Losing the ability to communicate with a device is different from receiving confirmation that the device processed a request and the operation failed.</li>
+<li><strong>What else does the feature know?</strong> It knows what the user selected and what they were trying to do. That context lets it decide whether to retain the selection.</li>
+<li><strong>What should the screen explain?</strong> The message should reflect the feature’s decision. A connection state alone may say too little about the outcome of the operation.</li>
+</ol>
+<p>This is a hypothetical design review scenario. It exposes the cost of going too far in either direction. A generic failure leaves the feature with too little information. A shared component that chooses the prompt itself would have to understand the interaction rules for every feature.</p>
+<h2 id="part4">Breaking down the work as project lead</h2>
+<p>I broke down complex tasks, coordinated engineering resources and tracked delivery. Alongside my own feature and Bluetooth integration work, I had to consider how the schedule for shared capabilities affected the features that relied on them.</p>
+<p>Looking back, three questions capture how technical boundaries affected planning.</p>
+<ul>
+<li><strong>Which tasks can proceed independently?</strong> A screen and a connection implementation need different information. Once the interface has a clear meaning, it becomes easier to see which work can start independently.</li>
+<li><strong>Whose work could a change affect?</strong> A change to the watch face display is usually local. A change to the meaning of a connection result requires checking the features that relied on the earlier contract.</li>
+<li><strong>How far should progress tracking go?</strong> A usable component and a deliverable feature are separate milestones. For the latter, the caller must be able to complete the user’s operation.</li>
+</ul>
+<p>That was a central concern when I coordinated the work. After a feature is split across modules, someone still needs to follow the operation across their boundaries.</p>
+<h2 id="part5">What the project left behind</h2>
+<p>I led the rollout of shared connectivity components, separating reusable device capabilities from feature-specific logic. I also helped evaluate SwiftUI, developed Git hook tooling and wrote technical documentation to support technology choices, day-to-day collaboration and maintenance.</p>
+<p>I still use a version of the watch face and world clock question when deciding what belongs in a shared component. <strong>If we added a completely different feature, would the connection code have to learn about it first?</strong> If so, I would look for a screen or business decision that had slipped into the interface.</p></div>
+<nav class="more" aria-label="Related projects"><strong>Related projects</strong><a href="tuya-en.html">Tuya Smart and the commercial device SDK <span>↗</span></a><a href="mobile-security-en.html">iOS security monitoring SDK <span>↗</span></a></nav>
+<div class="actions"><a class="button" href="../index-en.html#projects">All projects</a><a class="button" href="#main">Back to top ↑</a></div>
+</article>
+</div>
+</main><footer class="wrap footer"><span>© 2026 Jianqiu Gai · Built with engineering judgment & AI</span><span><a href="https://github.com/Kennaki">GitHub</a> · <a href="https://kennaki.github.io/archives/">Blog archive</a></span></footer><script src="/js/site-traffic.js" defer></script></body></html>

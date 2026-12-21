@@ -1,0 +1,246 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Real-time API monitoring and security analysis with Apache Flink | Jianqiu Gai</title><meta name="description" content="A request appears twice on a dashboard. Follow the records through five Flink jobs and Elasticsearch to find where the counts diverge."><link rel="canonical" href="https://kennaki.github.io/portfolio/projects/api-security-en.html"><meta property="og:title" content="Real-time API monitoring and security analysis with Apache Flink"><meta property="og:description" content="A request appears twice on a dashboard. Follow the records through five Flink jobs and Elasticsearch to find where the counts diverge."><meta property="og:type" content="article"><meta property="og:url" content="https://kennaki.github.io/portfolio/projects/api-security-en.html"><meta name="theme-color" content="#f6f5f0"><link rel="icon" href="../assets/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../assets/site.css"><link rel="stylesheet" href="../assets/reading.css"><link rel="stylesheet" href="../assets/reading-en.css"><link rel="alternate" hreflang="zh-CN" href="https://kennaki.github.io/portfolio/projects/api-security.html"><link rel="alternate" hreflang="en" href="https://kennaki.github.io/portfolio/projects/api-security-en.html"></head><body><a class="skip" href="#main">Skip to content</a><header class="topbar"><nav class="wrap nav" aria-label="Main navigation"><a class="brand" href="../index-en.html">Jianqiu Gai<span>ENGINEERING NOTES</span></a><div class="navlinks"><a href="../index-en.html#projects">Projects</a><a href="../about-en.html">About</a><a href="../resume/resume-en.html">Résumé</a><a href="api-security.html" hreflang="zh-CN">中文</a></div></nav></header>
+<main class="wrap reading" id="main">
+<header class="article-head">
+<div class="breadcrumb"><a href="../index-en.html#projects">Projects</a>　/　Stream processing</div>
+<h1>Real-time API monitoring and security analysis with Apache Flink</h1><p class="deck">A request appears twice on a dashboard. Follow the records through five Flink jobs and Elasticsearch to find where the counts diverge.</p>
+<div class="meta"><span>Requirements, integration and delivery</span><span>Zeek · Kafka · Flink · Elasticsearch · Java</span></div>
+</header>
+<div class="article-layout">
+<nav class="toc" aria-label="On this page"><a class="skip-list" href="#text">Skip to article ↓</a><strong>On this page</strong><a href="#part1"><b>01</b>Three questions from the operations team</a><a href="#part2"><b>02</b>Building an access record an operator can interpret</a><a href="#part3"><b>03</b>Why four JARs launched five jobs</a><a href="#part4"><b>04</b>Which decisions have to wait for a window?</a><a href="#part5"><b>05</b>Following a console query into Elasticsearch</a><a href="#part6"><b>06</b>Verifying what actually ran</a><a href="#part7"><b>07</b>What I had to decide when working with AI</a></nav>
+<article class="prose" id="text">
+<div class="chapters"><p><strong>How can a dashboard count one request twice?</strong></p>
+<p>One mobile request produces an access record. If a rule also matches a sensitive field, a second job writes a detection record. Both documents are valid. Add them together and the traffic count is wrong.</p>
+<p>I needed to keep the console familiar to operators who used it to reconstruct individual requests, measure endpoint usage and investigate suspicious behavior. The hard part was getting the capture scripts, stream processors, indices and UI to agree on what a number meant.</p>
+<div class="scroll" role="region" tabindex="0" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Project at a glance</th>
+<th>What it involved</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Goal</td>
+<td>Turn mobile HTTP traffic into searchable access records, an updatable API inventory and reviewable security events.</td>
+</tr>
+<tr>
+<td>My role</td>
+<td>Break down requirements, define fields and counting rules, use AI to help implement the system, and take responsibility for integration, verification and deployment.</td>
+</tr>
+<tr>
+<td>Design</td>
+<td>Five independent Flink jobs read one Kafka topic. They append event records, update inventory entries by key and evaluate cross-request behavior when windows close.</td>
+</tr>
+<tr>
+<td>Deliverables</td>
+<td>Four job JARs, a web application WAR, capture scripts, offline installation materials, a deployment guide and feature-specific test cases.</td>
+</tr>
+</tbody></table></div>
+<h2 id="part1">Three questions from the operations team</h2>
+<p>Some analytics had depended on an external service. When the backend changed, the console still had views for access history, API risks, vulnerabilities and sensitive data. To keep them useful, I first had to define what each row represented.</p>
+<p><strong>What happened on this request?</strong> An operator filters by application, time and URL, then checks the method, response status and device context. Each access must remain identifiable.</p>
+<p><strong>How often was this endpoint used?</strong> Ten thousand calls to the same API should increment one inventory entry. <strong>What needs investigation?</strong> A single request can match several rules. Other patterns only become visible across requests.</p>
+<figure class="ui wide">
+<a href="../assets/api-security/access.png" class="drawing" target="_blank" rel="noopener" aria-label="Open full image · Access history filters">
+<img width="840" height="100" src="../assets/api-security/access.png" loading="lazy" alt="Access history filters"></a>
+<figcaption>Access history filters <a href="../assets/api-security/access.png" target="_blank" rel="noopener">Full size ↗</a></figcaption>
+</figure>
+<p><em>Figure 1. The access history filters during April integration testing. The dates show the range selected at the time. Only the filter controls are shown.</em></p>
+<p>I kept the existing Java web application and UI interactions. The new query layer returned the fields those pages already expected. That gave me a way to replace capture, processing and indexing in stages, with inputs and outputs I could compare at each step.</p>
+<figure class="diagram wide">
+<a href="../assets/en/api-security/01.svg" class="drawing" target="_blank" rel="noopener" aria-label="Open full image · From HTTP capture to the console">
+<img width="626" height="847" src="../assets/en/api-security/01.svg" loading="lazy" alt="From HTTP capture to the console"></a>
+<figcaption>From HTTP capture to the console <a href="../assets/en/api-security/01.svg" target="_blank" rel="noopener">Full size ↗</a></figcaption>
+</figure>
+<h2 id="part2">Building an access record an operator can interpret</h2>
+<h3>Assembling HTTP events in Zeek</h3>
+<p>The delivered Zeek scripts handled HTTP events on designated service ports. They buffered header fields as they arrived and accumulated request and response body fragments separately. At message completion they assembled the nested JSON for each direction. The Kafka plugin selected the HTTP log and wrote to a single topic.</p>
+<p>Two limits mattered. Zeek processed HTTP content already visible at that point. This pipeline alone tells us nothing about how upstream systems handled encrypted connections. Also, the delivered script populated response headers with an empty object despite the downstream model having a field for them. To assess detection coverage, I had to check what the capture layer actually sent.</p>
+<h3>Mapping a request to an application and a device</h3>
+<p>Flink parsed each string into a <code>FlowLog</code>. An invalid outer document produced a null value. The business mapper also filtered out records without request JSON. For the rest, <code>FlowLogToAccessMapper</code> preserved the original URL, separated the path from the query string and normalized the method, client address and response status.</p>
+<p>Application attribution depended on domain and URL rules in MySQL. The matcher checked the domain first, then looked for configured substrings in the URL, longest first. On each record it checked the cache age and reloaded the rules at five minutes. That saved a database lookup per request at the cost of delayed rule propagation. Short substrings also needed careful review for false matches.</p>
+<p>Mobile web (H5) requests often lacked device data available to native apps. The mapper tried to extract a device identifier from the request headers, looked it up in the existing device index and filled only missing fields. It preserved the H5 classification.</p>
+<p>The local cache evicted entries in access order and held up to 10,000 items. It cached misses to avoid repeated lookups. During integration in June, stale results hid newly populated fields until resubmitting the job cleared the process cache. I would distinguish a failed read from a confirmed miss in a future revision. Otherwise a transient failure can keep affecting the UI.</p>
+<h2 id="part3">Why four JARs launched five jobs</h2>
+<p>The Java application used the Flink DataStream API. A Maven parent managed one shared module and four business modules. The inventory module exposed two entry points. In deployment, each of the five entry points read the same stream through its own consumer group.</p>
+<figure class="diagram wide">
+<a href="../assets/en/api-security/02.svg" class="drawing" target="_blank" rel="noopener" aria-label="Open full image · Job inputs and outputs">
+<img width="1040" height="693" src="../assets/en/api-security/02.svg" loading="lazy" alt="Job inputs and outputs"></a>
+<figcaption>Job inputs and outputs <a href="../assets/en/api-security/02.svg" target="_blank" rel="noopener">Full size ↗</a></figcaption>
+</figure>
+<div class="scroll" role="region" tabindex="0" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Entry point</th>
+<th>Possible output from one valid input</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>AssetAnalysisJob</code></td>
+<td>One searchable access record</td>
+</tr>
+<tr>
+<td><code>AssetAggJob</code></td>
+<td>One incremental inventory update</td>
+</tr>
+<tr>
+<td><code>VulnAnalysisJob</code></td>
+<td>A record for each matching vulnerability rule</td>
+</tr>
+<tr>
+<td><code>SensitiveAnalysisJob</code></td>
+<td>One detection record combining the matched fields</td>
+</tr>
+<tr>
+<td><code>AttackAnalysisJob</code></td>
+<td>Per-request risk events and subsequent events from three correlation windows</td>
+</tr>
+</tbody></table></div>
+<p>This let us update the vulnerability job independently. The tradeoff was repeated reads and mapping, with separate application rules, device caches and write progress. When an access appeared before its risk event, the first question was whether a branch was behind or a window was still open.</p>
+<h3>Three details that change the inventory numbers</h3>
+<p>The inventory job sent each access as an increment to an Elasticsearch update script without waiting for a window. This is how <code>EsUpsertSinkFactory</code> built the document ID.</p>
+<pre tabindex="0"><code class="language-java">String docId = element.getOrDefault(&quot;url&quot;, &quot;&quot;) + &quot;|&quot; +
+        element.getOrDefault(&quot;host&quot;, &quot;&quot;) + &quot;|&quot; +
+        element.getOrDefault(&quot;method&quot;, &quot;&quot;);
+</code></pre>
+<p><strong>The key defines an endpoint.</strong> The same URL on different hosts or with different HTTP methods produces separate entries. The key uses the original URL, so changing query parameters can split one route across several entries. That matters when explaining the inventory size.</p>
+<p><strong>A new record advances the daily counter.</strong> The first record initializes the first and most recent access times and the counts. Subsequent records increment the count for the same date or reset it on a date change. If an endpoint receives no traffic today, the script alone will leave yesterday’s value in place past midnight.</p>
+<p><strong>Success has a narrow definition.</strong> Only the status string <code>200</code> counts as a success. The UI divides cumulative successes by cumulative accesses and rounds to one decimal place. The rate spans the full history and excludes other 2xx responses.</p>
+<figure class="ui wide">
+<a href="../assets/api-security/asset.png" class="drawing" target="_blank" rel="noopener" aria-label="Open full image · API inventory column headings">
+<img width="840" height="58" src="../assets/api-security/asset.png" loading="lazy" alt="API inventory column headings"></a>
+<figcaption>API inventory column headings <a href="../assets/api-security/asset.png" target="_blank" rel="noopener">Full size ↗</a></figcaption>
+</figure>
+<p><em>Figure 2. The inventory puts today’s access count next to the success rate and timestamps. Adjacent metrics can cover different periods.</em></p>
+<h2 id="part4">Which decisions have to wait for a window?</h2>
+<p>A single request can reveal a token with no associated device, a token length outside the configured range, an invalid phone number format or a missing, blank or unusually short User-Agent. Checking the field name before its value helps avoid classifying arbitrary digits as phone numbers. An unusual token length is only a lead.</p>
+<p>Three other rules count the distinct values associated with a key over time.</p>
+<div class="scroll" role="region" tabindex="0" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Pattern</th>
+<th>Key</th>
+<th>Distinct values</th>
+<th>Processing-time window</th>
+<th>Threshold</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Token across devices</td>
+<td>Token</td>
+<td>Devices</td>
+<td>5 min</td>
+<td>At least 2</td>
+</tr>
+<tr>
+<td>Multiple tokens on a device</td>
+<td>Device</td>
+<td>Tokens</td>
+<td>1 min</td>
+<td>At least 5</td>
+</tr>
+<tr>
+<td>Token across addresses</td>
+<td>Token</td>
+<td>IP addresses</td>
+<td>1 min</td>
+<td>At least 2</td>
+</tr>
+</tbody></table></div>
+<p>Here is the first rule in <code>AttackAnalysisJob</code>.</p>
+<pre tabindex="0"><code class="language-java">DataStream&lt;Map&lt;String, Object&gt;&gt; tokenAbuseStream = accessStream
+        .filter(doc -&gt; notBlank(TokenUtils.extractToken(doc)) &amp;&amp; notBlank(TokenUtils.extractUdidFromS4e(doc)))
+        .keyBy(doc -&gt; TokenUtils.extractToken(doc))
+        .window(TumblingProcessingTimeWindows.of(Time.minutes(TokenRuleConstant.ABUSE_WINDOW_MINUTES)))
+        .process(new TokenAbuseWindowFunction())
+        .name(&quot;token-abuse-detect&quot;);
+</code></pre>
+<p>The window function uses device IDs as map keys. Ten requests from the same device leave one representative record. Once the distinct device count reaches the threshold, the function writes a separate risk record for each device. That lets operators see the devices involved, but two rows can represent a single decision.</p>
+<figure class="diagram wide">
+<a href="../assets/en/api-security/03.svg" class="drawing" target="_blank" rel="noopener" aria-label="Open full image · A token window across devices">
+<img width="1125" height="887" src="../assets/en/api-security/03.svg" loading="lazy" alt="A token window across devices"></a>
+<figcaption>A token window across devices <a href="../assets/en/api-security/03.svg" target="_blank" rel="noopener">Full size ↗</a></figcaption>
+</figure>
+<p>These windows use the time when the job processes each record. Two devices might use a token just two seconds apart yet fall on opposite sides of a five-minute boundary. If each window contains just one device, the rule stays silent. Conversely, reusing identifiers from an earlier test can leave samples in the same window and change the result.</p>
+<p>The deployment guide calls for fresh identifiers on each run and a wait for the window to close before checking results. Switching networks can also put the same token on different IP addresses in rapid succession. Operators need to review the correlation before drawing conclusions about credential theft.</p>
+<h3>Two ways to report matches</h3>
+<p>At startup, the vulnerability job loaded rules by tag from MySQL. It checked the URL, parameters and request body individually, avoiding header signatures prone to false positives. Each match produced a separate record for classification. July’s command injection rule update illustrates the verification work. We had to check that the job reloaded the rule, that input matched it and that the query exposed the result. A rule name in the database only established that a configuration existed.</p>
+<p>The sensitive data job read the enabled rules, decoded and precompiled regular expressions, scanned the available headers and bodies in both directions, and combined matching field names. That answers which fields an access involved. Distinguishing a request match from a response match would require retaining the location separately.</p>
+<figure class="ui wide">
+<a href="../assets/api-security/vuln.png" class="drawing" target="_blank" rel="noopener" aria-label="Open full image · Vulnerability search filters">
+<img width="840" height="53" src="../assets/api-security/vuln.png" loading="lazy" alt="Vulnerability search filters"></a>
+<figcaption>Vulnerability search filters <a href="../assets/api-security/vuln.png" target="_blank" rel="noopener">Full size ↗</a></figcaption>
+</figure>
+<p><em>Figure 3. Search by name, threat level, URL, application and remediation status. A rule match alone does not establish exploitability.</em></p>
+<h2 id="part5">Following a console query into Elasticsearch</h2>
+<figure class="diagram wide">
+<a href="../assets/en/api-security/04.svg" class="drawing" target="_blank" rel="noopener" aria-label="Open full image · Index and query paths">
+<img width="1181" height="322" src="../assets/en/api-security/04.svg" loading="lazy" alt="Index and query paths"></a>
+<figcaption>Index and query paths <a href="../assets/en/api-security/04.svg" target="_blank" rel="noopener">Full size ↗</a></figcaption>
+</figure>
+<p>When an operator selects an application and date range on the risk page, the browser sends the filters, page number and page size to Spring MVC. The controller delegates to the corresponding Action and Service. An adapter still named <code>sendPost</code> extracts the query type and calls the local <code>EsQueryService</code> directly. The name alone could easily send someone looking for the old external analytics service.</p>
+<p>The service builds a JSON query, calls Elasticsearch over HTTP and maps the result into the pagination object the page expects. The Action returns JSON. Mustache templates populate the table and the browser updates the page controls. The dashboard uses ECharts for trends.</p>
+<div class="scroll" role="region" tabindex="0" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>View</th>
+<th>Query behavior</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Access history</td>
+<td>Filter by access type, dates and business fields. Paginate with <code>from</code> and <code>size</code>.</td>
+</tr>
+<tr>
+<td>API risks</td>
+<td>Return both attack and vulnerability documents as individual rows.</td>
+</tr>
+<tr>
+<td>Vulnerabilities</td>
+<td>Group by risk type, URL and method, compute first and last occurrence, then join remediation status.</td>
+</tr>
+<tr>
+<td>Sensitive data</td>
+<td>Read detection details and matched fields by sensitive data type.</td>
+</tr>
+<tr>
+<td>API inventory</td>
+<td>Read counts from the inventory index and associate vulnerability and sensitive data labels by URL.</td>
+</tr>
+</tbody></table></div>
+<h3>Tracing a zero across three layers</h3>
+<p>During integration in June, the access and risk pages displayed 0 for every response status. I broke the investigation into three questions. Had the mapper extracted the value? Could an exact query retrieve it? What reached the UI?</p>
+<p>The first loss happened during response parsing. Some bodies contained unescaped control characters. Strict parsing of the nested JSON threw an exception and the mapper kept the initial 0. A plausible field value masked a parse failure.</p>
+<p>We relaxed control character handling in the response parser alone. The records confirm the UI displayed 200 again. Before the next monthly index was created, the deployment script also installed a template mapping the status to <code>keyword</code> for exact queries and timestamps to dates. The parser fix recovered the value. The template prevented incorrect type inference in new indices and left existing mappings unchanged.</p>
+<h3>Where the extra access came from</h3>
+<p>Access and risk events share monthly indices. The trend query counts only <code>asset</code> documents as accesses and combines <code>attack</code> and <code>vuln</code> on the risk side. A request that also matches a sensitive field still contributes one access.</p>
+<p>The review uncovered a discrepancy. The total card uses <code>accessTotalCount</code>, which filters only by date or counts all documents. If an access and its sensitive data record both fall within the range, the card can count two while the trend counts one. This follows from the code I reviewed. I have no production measurement of the impact.</p>
+<p>For a follow-up regression test, I would compare the list, total card, trend and type rankings against the same fixed sample. Testing those views independently can miss the disagreement.</p>
+<h2 id="part6">Verifying what actually ran</h2>
+<figure class="diagram wide">
+<a href="../assets/en/api-security/05.svg" class="drawing" target="_blank" rel="noopener" aria-label="Open full image · Packaging and deployment">
+<img width="786" height="574" src="../assets/en/api-security/05.svg" loading="lazy" alt="Packaging and deployment"></a>
+<figcaption>Packaging and deployment <a href="../assets/en/api-security/05.svg" target="_blank" rel="noopener">Full size ↗</a></figcaption>
+</figure>
+<p>I used virtual machines and containers during development. The handoff included offline Zeek and Kafka plugin materials. A build from the Maven parent produced the shared module and four job JARs. Container images carried the five Flink applications into Kubernetes. The web WAR went to Tomcat separately.</p>
+<p>During one integration run, changes to inventory fields never reached the UI. The June investigation showed workers were reusing an older image under a fixed tag. After switching to an always-pull policy, we checked the running image identifier and the first and last access fields in the inventory document. That connected the artifact we built to the version actually running.</p>
+<p>I split verification into four steps.</p>
+<ol>
+<li>Compare Kafka offsets before and after capture to check that data entered the topic.</li>
+<li>Check all five jobs and inspect newly written access records and inventory fields.</li>
+<li>Verify per-record rules separately from window results, allowing time for windows to close.</li>
+<li>Apply the same filters in the console and check details, groups, trends and remediation status.</li>
+</ol>
+<p>The May records cover UI integration. A July weekly report documents script-to-UI verification of seven additional attack detection categories and one command injection rule. The delivery directory includes scripts and functional test cases. Those records establish what was checked at the time. The current version still needs regression testing.</p>
+<h3>What the evidence says about recovery and performance</h3>
+<p>Submission settings included high-availability coordination and a checkpoint storage path. The July handoff explicitly recorded that periodic checkpointing was disabled. After a restart with an open window, I would not assume the samples would return. Ordinary detail writes lacked explicit idempotent IDs. Even with a fixed inventory key, replay could apply an increment twice.</p>
+<p>The reviewed configuration set parallelism to 1 and allowed each record to trigger a flush. Device enrichment involved synchronous queries. Window processing iterated over all records at close. Before sizing a larger deployment, I would measure consumer lag, device lookup latency, records per hot key within a window and write latency. I have no measurements to support a throughput ceiling.</p>
+<h2 id="part7">What I had to decide when working with AI</h2>
+<p>AI tools helped me write a substantial part of the implementation, organize investigations and prepare documentation. I defined the inputs and acceptance criteria for each task. For a new detection rule that meant specifying the field, grouping key, output timing, number of records and the page where an operator should find them. That last question often separated a detection problem from a query problem.</p>
+<p>One User-Agent anomaly check illustrates the limits of that workflow. The compiled artifact and an isolated run both supported the logic, yet integration produced no event. AI suggested that old and new jobs might be consuming concurrently. The running instances did not support that theory, and its consumer-group explanation was inconsistent with the logs. The same test later worked again. The cause remains unresolved.</p>
+<p>Since then I have kept three kinds of evidence separate. Source code tells me what was designed, a delivery package tells me what was shipped, and runtime records tell me what someone observed. Where they disagree, I document the discrepancy, record reproducible fixes with verification steps and keep unexplained behavior on the regression list.</p>
+<p>The useful outcome for the next engineer is a traceable path from a dashboard number through query filters, indexed documents and job entry points to the captured fields. That is also where I would start when deciding which layer a new requirement should change.</p></div>
+<nav class="more" aria-label="Related projects"><strong>Related projects</strong><a href="mobile-security-en.html">iOS security monitoring SDK <span>↗</span></a><a href="secure-access-en.html">Enterprise secure access SDK <span>↗</span></a></nav>
+<div class="actions"><a class="button" href="../index-en.html#projects">All projects</a><a class="button" href="#main">Back to top ↑</a></div>
+</article>
+</div>
+</main><footer class="wrap footer"><span>© 2026 Jianqiu Gai · Built with engineering judgment & AI</span><span><a href="https://github.com/Kennaki">GitHub</a> · <a href="https://kennaki.github.io/archives/">Blog archive</a></span></footer><script src="/js/site-traffic.js" defer></script></body></html>

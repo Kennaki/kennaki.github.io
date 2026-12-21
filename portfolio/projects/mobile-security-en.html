@@ -1,0 +1,189 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>An iOS security SDK: How many alerts should one incident generate? | Jianqiu Gai</title><meta name="description" content="Three positive checks, a recovery and a recurrence. Follow the decisions that turn observations into events and deliver them to separate destinations."><link rel="canonical" href="https://kennaki.github.io/portfolio/projects/mobile-security-en.html"><meta property="og:title" content="An iOS security SDK: How many alerts should one incident generate?"><meta property="og:description" content="Three positive checks, a recovery and a recurrence. Follow the decisions that turn observations into events and deliver them to separate destinations."><meta property="og:type" content="article"><meta property="og:url" content="https://kennaki.github.io/portfolio/projects/mobile-security-en.html"><meta name="theme-color" content="#f6f5f0"><link rel="icon" href="../assets/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../assets/site.css"><link rel="stylesheet" href="../assets/reading.css"><link rel="stylesheet" href="../assets/reading-en.css"><link rel="alternate" hreflang="zh-CN" href="https://kennaki.github.io/portfolio/projects/mobile-security.html"><link rel="alternate" hreflang="en" href="https://kennaki.github.io/portfolio/projects/mobile-security-en.html"></head><body><a class="skip" href="#main">Skip to content</a><header class="topbar"><nav class="wrap nav" aria-label="Main navigation"><a class="brand" href="../index-en.html">Jianqiu Gai<span>ENGINEERING NOTES</span></a><div class="navlinks"><a href="../index-en.html#projects">Projects</a><a href="../about-en.html">About</a><a href="../resume/resume-en.html">Résumé</a><a href="mobile-security.html" hreflang="zh-CN">中文</a></div></nav></header>
+<main class="wrap reading" id="main">
+<header class="article-head">
+<div class="breadcrumb"><a href="../index-en.html#projects">Projects</a>　/　Mobile security</div>
+<h1>An iOS security SDK: How many alerts should one incident generate?</h1><p class="deck">Three positive checks, a recovery and a recurrence. Follow the decisions that turn observations into events and deliver them to separate destinations.</p>
+<div class="meta"><span>iOS monitoring and detection</span><span>Objective-C · Swift · C/C++ · GCD</span></div>
+</header>
+<div class="article-layout">
+<nav class="toc" aria-label="On this page"><a class="skip-list" href="#text">Skip to article ↓</a><strong>On this page</strong><a href="#part1"><b>01</b>Separating host integration from the timing of checks</a><a href="#part2"><b>02</b>Which policy runs when a refresh fails?</a><a href="#part3"><b>03</b>Staggering runtime checks around launch</a><a href="#part4"><b>04</b>What an unusual signal on a normal phone tells us</a><a href="#part5"><b>05</b>When should an active risk clear?</a><a href="#part6"><b>06</b>One destination succeeds and another fails. What can we delete?</a><a href="#part7"><b>07</b>What I would require at each acceptance stage</a></nav>
+<article class="prose" id="text">
+<div class="chapters"><p><strong>A phone shows the same risk in three consecutive checks. The fourth check finds it clear. On the fifth, the risk returns. How many messages should reach the console?</strong></p>
+<p>Reporting every positive check makes one persistent condition look like three incidents. Remembering only that the device has already reported a risk could hide the recurrence on the fifth check.</p>
+<p>When I took over the iOS monitoring SDK, I treated this as three separate decisions. Detectors report what they observed. State logic decides whether an observation warrants a new event. A queue tracks delivery to each destination. <strong>Checks, events and network requests each have their own count.</strong></p>
+<div class="scroll" role="region" tabindex="0" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Project at a glance</th>
+<th>What it involved</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>My role</td>
+<td>Take over iOS security monitoring, extend detection, schedule runtime checks, investigate false positives and verify reporting. AI assisted with parts of the implementation and documentation.</td>
+</tr>
+<tr>
+<td>Host constraints</td>
+<td>The SDK shares the app’s process. It needs to detect changes after launch while leaving resources for startup, user interactions and networking.</td>
+</tr>
+<tr>
+<td>Implementation</td>
+<td>An Objective-C API, a Swift sample app, C/C++ detectors, Grand Central Dispatch (GCD) and a local event queue with separate entries per destination.</td>
+</tr>
+<tr>
+<td>Evidence</td>
+<td>A policy-driven path for rechecks and delivery, plus records of calibration on normal devices, runtime state resets and builds at successive stages.</td>
+</tr>
+</tbody></table></div>
+<h2 id="part1">Separating host integration from the timing of checks</h2>
+<p>When the vendor ended support, existing host apps still relied on the original API. I had to maintain that integration while addressing a gap. A user might change networks, open a sub-application or encounter a change in the runtime environment long after launch. An initialization check would miss those changes.</p>
+<p>In the Swift sample, the wrapper gets the <code>SandboxMonitor</code> singleton and passes in the integration parameters. The app binds a user after login. Entering and leaving a sub-application have their own API calls. Initialization can precede login, and asynchronous results can arrive after an account switch.</p>
+<figure class="diagram wide">
+<a href="../assets/en/mobile-security/01.svg" class="drawing" target="_blank" rel="noopener" aria-label="Open full image · Host integration and event delivery">
+<img width="528" height="1073" src="../assets/en/mobile-security/01.svg" loading="lazy" alt="Host integration and event delivery"></a>
+<figcaption>Host integration and event delivery <a href="../assets/en/mobile-security/01.svg" target="_blank" rel="noopener">Full size ↗</a></figcaption>
+</figure>
+<p>A dedicated queue serializes user context updates. An unchanged identity needs no further work. A change increments a version counter. Some user-specific requests capture that version at dispatch and compare it again in the callback. A late response for a previous user can then be recognized as stale. Only paths that perform this check have that protection.</p>
+<p>Policy selection and delivery routing also have separate responsibilities. Opening a sub-application can add a recipient. The main policy entry point still controls what the SDK checks. A change in where a report goes should not silently change what the device monitors.</p>
+<h2 id="part2">Which policy runs when a refresh fails?</h2>
+<p>A failed refresh says little about which checks are active. One device may have a previously saved policy. Another may never have received a valid configuration. The UI can report the same network error on both.</p>
+<figure class="diagram wide">
+<a href="../assets/en/mobile-security/02.svg" class="drawing" target="_blank" rel="noopener" aria-label="Open full image · Policy refresh and fallback">
+<img width="631" height="1252" src="../assets/en/mobile-security/02.svg" loading="lazy" alt="Policy refresh and fallback"></a>
+<figcaption>Policy refresh and fallback <a href="../assets/en/mobile-security/02.svg" target="_blank" rel="noopener">Full size ↗</a></figcaption>
+</figure>
+<p>The request path checks whether the app is in the background, whether a request is already in flight, when the last one succeeded and when a retry is due. A normal refresh can reuse recent results. A forced refresh during an active request records follow-up work as appropriate for its context. Online failures use a stepped delay. Offline, a network change can trigger another refresh.</p>
+<p>The SDK saves a successful response with integrity metadata. On load it resets the switches before evaluating the cache.</p>
+<div class="scroll" role="region" tabindex="0" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Condition</th>
+<th>Behavior</th>
+<th>What to verify</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>New policy received</td>
+<td>Parse and apply the switches.</td>
+<td>Did the request succeed and did the switches take effect?</td>
+</tr>
+<tr>
+<td>Refresh failed, usable cache</td>
+<td>Keep the usable policy and record the refresh failure.</td>
+<td>Is the previous version still active?</td>
+</tr>
+<tr>
+<td>Missing or invalid cache</td>
+<td>Enable conservative defaults.</td>
+<td>Which checks need another baseline or permission?</td>
+</tr>
+</tbody></table></div>
+<p>The model publishes a snapshot that distinguishes the policy source, refresh outcome and reason for failure. When an integrator asks why a check is still running, that snapshot helps narrow the investigation to networking, parsing or scheduling.</p>
+<h2 id="part3">Staggering runtime checks around launch</h2>
+<p>Startup, a timer deadline, app activation and a network change can occur close together. If each entry point started a full scan, the host would repeat work at one of its busiest moments.</p>
+<p><code>SGSafeCore</code> manages scheduling state on a serial queue with utility quality of service. It records its creation time and uses policy to decide whether to schedule a timer. When the initial pass is due, it conditionally runs static, jailbreak, debugger, runtime injection and proxy checks, spacing selected checks apart. Individual detectors can run asynchronously and return to the scheduling queue on completion.</p>
+<figure class="diagram wide">
+<a href="../assets/en/mobile-security/03.svg" class="drawing" target="_blank" rel="noopener" aria-label="Open full image · Runtime scheduling">
+<img width="829" height="1328" src="../assets/en/mobile-security/03.svg" loading="lazy" alt="Runtime scheduling"></a>
+<figcaption>Runtime scheduling <a href="../assets/en/mobile-security/03.svg" target="_blank" rel="noopener">Full size ↗</a></figcaption>
+</figure>
+<p><strong>The queue serializes decisions about what runs next.</strong> If another request arrives during a pass, the scheduler can record one pending request and decide whether to proceed once the pass finishes. That coalesces repeated triggers while allowing expensive work to run off the main thread.</p>
+<p>Early and steady-state checks use different intervals. The scheduler sets a one-shot timer for the next deadline and cancels periodic scheduling in the background. On return it checks whether the initial pass completed and which checks are due. Network changes focus attention on proxy and certificate conditions. A network recheck can wait until the first pass finishes.</p>
+<p>This leaves a delay between a change and the next sample. To decide whether shorter intervals are worthwhile, I would measure each pass on a physical device. I would separate cold launch, sustained foreground use, background recovery and repeated network changes, tracking wakeups, CPU, memory and network requests. The available records do not support a battery savings estimate.</p>
+<h2 id="part4">What an unusual signal on a normal phone tells us</h2>
+<p>During calibration on a normal device, logs showed many unnamed threads. Treating that fraction as evidence of injection would let ordinary changes in the host’s background workload alter the security verdict.</p>
+<p>The thread detector retains the total count and proportion of unnamed threads for diagnostics. A separate suspicious-thread result feeds the risk decision. Engineers can still investigate thread statistics without turning a routine count change into an alert.</p>
+<p>The evidence also differs by detector.</p>
+<ul>
+<li><strong>Jailbreak and debugger checks.</strong> The primary result, supporting evidence and persistent state are distinct. A negative primary result alone cannot clear an active risk while supplementary checks are pending.</li>
+<li><strong>Runtime injection and hooks.</strong> Loaded images, method implementation origins and native imports provide different evidence. The project handles both traditional import slots and modern Mach-O chained fixups. Each path needs its own normal controls and positive samples.</li>
+<li><strong>Proxies and certificates.</strong> Configuration changes, evidence collection failures, baseline mismatches and rejected connections have different meanings. A business-layer probe and the trust delegate for SDK reporting make separate decisions. A risk record alone cannot establish that traffic was blocked.</li>
+</ul>
+<p>An earlier import-slot test recorded an expected positive result and also noted that repeated runs did not reproduce it reliably. I would keep the sample, build and test conditions together so that the record distinguishes an observation from a repeatable result.</p>
+<h2 id="part5">When should an active risk clear?</h2>
+<p>Consider the jailbreak path. The first confirmed finding marks the risk active. While it remains active, repeated checks do not create the same alert again. After a negative primary check, supplementary checks must complete and confirm recovery before the SDK emits a clear event.</p>
+<p>This excerpt from the shared decision logic shows how callers can supply a risk fingerprint. The decision considers both the prior active state and any change in the evidence.</p>
+<pre tabindex="0"><code class="language-objc">BOOL shouldReport = !wasActive || ![previousFingerprint isEqualToString:normalizedFingerprint];
+if (!shouldReport) {
+    return NO;
+}
+</code></pre>
+<p>The jailbreak path persists a flag and supplies an empty fingerprint. Proxy checks have their own endpoint logic. Other categories can distinguish changes through different fingerprints. The example below applies specifically to the jailbreak path.</p>
+<div class="scroll" role="region" tabindex="0" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Pass</th>
+<th>Completed finding</th>
+<th>State message</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1</td>
+<td>Normal to abnormal</td>
+<td>Risk detected</td>
+</tr>
+<tr>
+<td>2 and 3</td>
+<td>Same condition persists</td>
+<td>No repeat</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Primary and supplementary checks confirm recovery</td>
+<td>Risk cleared</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Condition returns</td>
+<td>Risk detected again</td>
+</tr>
+</tbody></table></div>
+<p>Tracing the code gives <strong>three state messages, two detections and one recovery</strong>. That answers the generation question. During an outage, delivery determines how many messages the platform sees and when.</p>
+<p>Historical runtime injection tests recorded detection, recovery and recurrence within one process. The jailbreak test notes confirmed only the suppression of repeated alerts for a persistent risk. Recovery and recurrence still required verification for that detector. The two test results cannot be interchanged.</p>
+<h2 id="part6">One destination succeeds and another fails. What can we delete?</h2>
+<p>When a sub-application is online and additional routing is enabled, one event goes to two destinations. A single sent flag could let the first success discard the second destination’s retry. Retrying both would send duplicates to the successful recipient.</p>
+<p>The security core creates entries with the same event time for each eligible route. A serial I/O queue handles mutations, removes expired entries, enforces count and serialized byte limits, then attempts an encrypted file write. Reads start with an integrity check. A disk write can fail, and the enqueue callback provides no separate confirmation of durable storage.</p>
+<figure class="diagram wide">
+<a href="../assets/en/mobile-security/04.svg" class="drawing" target="_blank" rel="noopener" aria-label="Open full image · Partial delivery and retry">
+<img width="912" height="719" src="../assets/en/mobile-security/04.svg" loading="lazy" alt="Partial delivery and retry"></a>
+<figcaption>Partial delivery and retry <a href="../assets/en/mobile-security/04.svg" target="_blank" rel="noopener">Full size ↗</a></figcaption>
+</figure>
+<p>The method name <code>dequeueAllEvents</code> can be misleading. It returns a copy of pending entries. Only a successful API response removes the entry for that route. A failure leaves the entry pending and records retry information. A separate synchronized set identifies in-flight requests by event time, type and route, reducing duplicate sends when a timer and a network change coincide.</p>
+<p>The device needs detailed diagnostic evidence. Operators need a readable explanation. The protocol adapter strips selected raw diagnostic fields when constructing a report and retains the operator-facing explanation. Storage protection, field selection and transport protection address separate concerns.</p>
+<h2 id="part7">What I would require at each acceptance stage</h2>
+<p>I used a Swift and SwiftUI sample host to check SDK integration and app lifecycle behavior. AI helped with implementation, call-path tracing and test materials. Decisions about what to log, when to alert and how to verify retries still depended on device behavior and protocol responses.</p>
+<p>The physical-device records cover installation, cold launch and device identifier checks. They explicitly say the policy fetch was skipped in that run. Later scheduling changes have build records. Sustained on-device runs and comparative power measurements remain outstanding.</p>
+<div class="scroll" role="region" tabindex="0" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Evidence I would look for</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Is the finding valid?</td>
+<td>Normal controls and positive samples on the same build.</td>
+</tr>
+<tr>
+<td>Are state transitions correct?</td>
+<td>A sequence showing persistence, recovery and recurrence in one process.</td>
+</tr>
+<tr>
+<td>Do retries work?</td>
+<td>Queue changes after each route succeeds or fails, and entries retained across a restart.</td>
+</tr>
+<tr>
+<td>Did the platform receive it?</td>
+<td>A client response matched to a server-side storage record.</td>
+</tr>
+<tr>
+<td>Can the host afford the work?</td>
+<td>Resource measurements on the same device under the same load for the same duration.</td>
+</tr>
+</tbody></table></div>
+<p>For me, a useful alert comes with answers to three questions. Why did it fire? Why did the next check stay quiet? Which destinations actually received it?</p></div>
+<nav class="more" aria-label="Related projects"><strong>Related projects</strong><a href="secure-access-en.html">Enterprise secure access SDK <span>↗</span></a><a href="api-security-en.html">Real-time API monitoring with Flink <span>↗</span></a></nav>
+<div class="actions"><a class="button" href="../index-en.html#projects">All projects</a><a class="button" href="#main">Back to top ↑</a></div>
+</article>
+</div>
+</main><footer class="wrap footer"><span>© 2026 Jianqiu Gai · Built with engineering judgment & AI</span><span><a href="https://github.com/Kennaki">GitHub</a> · <a href="https://kennaki.github.io/archives/">Blog archive</a></span></footer><script src="/js/site-traffic.js" defer></script></body></html>

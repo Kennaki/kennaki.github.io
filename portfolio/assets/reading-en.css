@@ -1,0 +1,32 @@
+html:lang(en) .reading h1 { max-width: 960px; line-height: 1.17; letter-spacing: -.032em; }
+html:lang(en) .reading .deck { max-width: 810px; line-height: 1.6; }
+html:lang(en) .reading .prose p, html:lang(en) .reading li { line-height: 1.73; }
+html:lang(en) .reading .toc { font-size: 13.5px; }
+html:lang(en) .reading .toc a { line-height: 1.4; }
+html:lang(en) .reading .prose h2 { line-height: 1.3; }
+html:lang(en) .reading .prose h3 { line-height: 1.45; }
+html:lang(en) .reading table { line-height: 1.55; }
+html:lang(en) .reading td, html:lang(en) .reading th { overflow-wrap: break-word; }
+html:lang(en) .reading td code { overflow-wrap: anywhere; }
+html:lang(en) .reading .more a { line-height: 1.5; gap: 14px; }
+html:lang(en) .reading .drawing img { max-width: none; }
+html:lang(en) .reading figcaption { font-size: 13px; }
+html:lang(en) .reading .wide { display: flex; flex-direction: column; }
+html:lang(en) .reading .wide figcaption { order: -1; margin: 0 0 6px; }
+html:lang(en) .reading .wide figcaption a::before { content: none; }
+@media (max-width: 850px) {
+  html:lang(en) .reading .scroll:has(th:nth-child(3))::before { content: "Swipe to see all columns"; }
+  html:lang(en) .reading table:not(:has(th:nth-child(3))) { table-layout: auto; }
+  html:lang(en) .reading td:first-child { min-width: 88px; }
+  html:lang(en) .reading th, html:lang(en) .reading td { overflow-wrap: anywhere; }
+  html:lang(en) .reading .wide figcaption a::before { content: "Swipe or open     "; color: var(--muted); }
+}
+@media (max-width: 580px) {
+  html:lang(en) .reading .wide figcaption { flex-wrap: wrap; gap: 2px 15px; }
+  html:lang(en) .reading .toc a { padding: 8px 0; }
+  html:lang(en) .reading .deck { font-size: 16px; }
+  html:lang(en) .reading .meta span { font-size: 13px; }
+}
+@media print {
+  html:lang(en) .reading .drawing img { max-width: 100%; }
+}

@@ -1,0 +1,75 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Building an iOS device SDK at Tuya Smart | Jianqiu Gai</title><meta name="description" content="What should an app do after sending a provisioning request? Lessons from device protocols, app linking, repeatable hardware tests and CI."><link rel="canonical" href="https://kennaki.github.io/portfolio/projects/tuya-en.html"><meta property="og:title" content="Building an iOS device SDK at Tuya Smart"><meta property="og:description" content="What should an app do after sending a provisioning request? Lessons from device protocols, app linking, repeatable hardware tests and CI."><meta property="og:type" content="article"><meta property="og:url" content="https://kennaki.github.io/portfolio/projects/tuya-en.html"><meta name="theme-color" content="#f6f5f0"><link rel="icon" href="../assets/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../assets/site.css"><link rel="stylesheet" href="../assets/reading.css"><link rel="stylesheet" href="../assets/reading-en.css"><link rel="alternate" hreflang="zh-CN" href="https://kennaki.github.io/portfolio/projects/tuya.html"><link rel="alternate" hreflang="en" href="https://kennaki.github.io/portfolio/projects/tuya-en.html"></head><body><a class="skip" href="#main">Skip to content</a><header class="topbar"><nav class="wrap nav" aria-label="Main navigation"><a class="brand" href="../index-en.html">Jianqiu Gai<span>ENGINEERING NOTES</span></a><div class="navlinks"><a href="../index-en.html#projects">Projects</a><a href="../about-en.html">About</a><a href="../resume/resume-en.html">Résumé</a><a href="tuya.html" hreflang="zh-CN">中文</a></div></nav></header>
+<main class="wrap reading" id="main">
+<header class="article-head">
+<div class="breadcrumb"><a href="../index-en.html#projects">Projects</a>　/　Connected devices</div>
+<h1>Building an iOS device SDK at Tuya Smart</h1><p class="deck">What should an app do after sending a provisioning request? Lessons from device protocols, app linking, repeatable hardware tests and CI.</p>
+<div class="meta"><span>iOS Developer</span><span>Objective-C · C · Universal Links · PeerTalk · Python</span></div>
+</header>
+<div class="article-layout">
+<nav class="toc" aria-label="On this page"><a class="skip-list" href="#text">Skip to article ↓</a><strong>On this page</strong><a href="#part1"><b>01</b>What changes for developers when a provisioning protocol changes?</a><a href="#part2"><b>02</b>Two linking flows with opposite directions</a><a href="#part3"><b>03</b>Driving repeated device tests from a Mac</a><a href="#part4"><b>04</b>Tracing package growth to a module or asset</a><a href="#part5"><b>05</b>How I judge an SDK feature today</a></nav>
+<article class="prose" id="text">
+<div class="chapters"><p>A phone sends a Wi-Fi provisioning request. The device may be offline, or its response may simply be late. Should the app wait, query the device or ask the user to try again?</p>
+<p><strong>Tuya Smart, Hangzhou · iOS Developer · October 2018–January 2020</strong></p>
+<p>I was responsible for provisioning and scheduling in a commercial smart device SDK. I also worked on cloud-to-cloud linking with Alexa and Google Home. Three groups needed different things from the iOS side. App developers needed predictable interfaces. Colleagues delivering customized apps needed links to open the right app. Hardware testers needed to run the same checks on devices across different routers.</p>
+<h2 id="part1">What changes for developers when a provisioning protocol changes?</h2>
+<p>Our own apps used the SDK, and external developers integrated it via CocoaPods or GitHub. I maintained and extended Wi-Fi provisioning and scheduling in Objective-C, added provisioning and query protocols, updated public APIs and maintained the underlying packet sender written in C. The team also made the sender available separately to PaaS customers who needed it.</p>
+<p>The distinction that mattered most was <strong>what the phone had sent and what the device had done</strong>. A developer needs to know whether the device joined the network. When the response is late, a generic failure message can conflate a timeout with an explicit rejection from the device.</p>
+<div class="scroll" role="region" tabindex="0" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>What the caller observes</th>
+<th>What I would ask about the API</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>The request went out and no result has arrived.</td>
+<td>Does completion confirm transmission or the state of the device?</td>
+</tr>
+<tr>
+<td>A result arrives after a timeout.</td>
+<td>Can the caller tell which operation produced it?</td>
+</tr>
+<tr>
+<td>An existing app calls the original API after a protocol upgrade.</td>
+<td>Do parameters and results still mean the same thing? Which changes belong in the integration guide?</td>
+</tr>
+</tbody></table></div>
+<p>That is the checklist I use when looking back at the design. It explains why I paid attention to the packet sender, query support and documentation together. Sending a new message format establishes protocol support. Developers also need a way to interpret the outcome.</p>
+<h2 id="part2">Two linking flows with opposite directions</h2>
+<p>For the Alexa and Google Home integrations, we first had to establish which app opened the other and which side supplied the data needed for linking. The direction reversed between the two projects.</p>
+<figure class="diagram">
+<a href="../assets/en/tuya/01.svg" class="drawing" target="_blank" rel="noopener" aria-label="Open full image · App launch and data directions">
+<img width="386" height="189" src="../assets/en/tuya/01.svg" loading="lazy" alt="App launch and data directions"></a>
+<figcaption>App launch and data directions <a href="../assets/en/tuya/01.svg" target="_blank" rel="noopener">Full size ↗</a></figcaption>
+</figure>
+<p><em>Figure 1. App interactions in the two integrations at the time. Arrows distinguish app launch from data provision. Cloud processing is omitted.</em></p>
+<p>In the Alexa flow, the partner app opened ours and we provided the data. In the Google Home flow, we opened the partner app and it supplied the data. Part of my integration work involved communicating those differences in written English.</p>
+<p>We started with Tuya Smart and Smart Life. Once we added customized ODM and OEM apps, the same kind of linking action could require a different target app. I helped design and implement a Universal Links scheme using fourth-level domains to support these variants.</p>
+<p>Looking back, I would diagnose the handoff separately from the feature itself. First, which app should receive the link? Then, does that version support the feature and have the required permissions? <strong>Opening the right app validates only the handoff.</strong></p>
+<h2 id="part3">Driving repeated device tests from a Mac</h2>
+<p>The hardware team needed quality reports for sample devices. Testers manually repeated provisioning, device control and over-the-air updates on different routers, then compiled the results. Every new router or batch of devices meant repeating those steps.</p>
+<p>I investigated and implemented a USB-based approach for iOS. A Mac received test commands from the cloud and used PeerTalk to communicate with a connected phone. The phone executed the requested tests. My work included usbmuxd, setting up the WDA test framework and debugging the Mac and iOS sides together.</p>
+<figure class="diagram wide">
+<a href="../assets/en/tuya/02.svg" class="drawing" target="_blank" rel="noopener" aria-label="Open full image · Lab commands and test tasks">
+<img width="502" height="391" src="../assets/en/tuya/02.svg" loading="lazy" alt="Lab commands and test tasks"></a>
+<figcaption>Lab commands and test tasks <a href="../assets/en/tuya/02.svg" target="_blank" rel="noopener">Full size ↗</a></figcaption>
+</figure>
+<p><em>Figure 2. The command path in the lab. The bottom row shows task categories. Each test plan determines their order.</em></p>
+<p>USB carried instructions from the computer to the phone. Wi-Fi was the network under test during provisioning. Moving control to the computer let testers repeat the operations while still exercising real routers and hardware.</p>
+<h2 id="part4">Tracing package growth to a module or asset</h2>
+<p>The team’s CI system supported module builds, app packaging and OEM builds. I owned the Python module that checked package size. A final package size by itself gave developers little guidance on what to investigate or who could help.</p>
+<p>I split the work into three areas.</p>
+<ul>
+<li><strong>Linker output.</strong> Analyze the LinkMap to flag potentially unused files for review.</li>
+<li><strong>Image assets.</strong> Detect duplicate images and compress images by adjusting quality.</li>
+<li><strong>Modules and static libraries.</strong> Measure each separately, flag configured threshold violations, summarize results in a report and send email notifications.</li>
+</ul>
+<p>An engineer could start with a particular module, library or image. Crossing a threshold identified something worth investigating. Deciding whether it was safe to remove or change still required knowledge of how the app used it.</p>
+<h2 id="part5">How I judge an SDK feature today</h2>
+<p>I start with the person who takes over the next step. Can a developer infer the device state from the result? Does the person integrating a customized app know which version and permissions to check? Can a tester repeat the same operations on another sample?</p>
+<p>For the provisioning question at the beginning, I would distinguish three outcomes before deciding whether to offer a retry. The phone finished sending. The app is still waiting for the device. The device has confirmed a result. Each calls for a different next action.</p></div>
+<nav class="more" aria-label="Related projects"><strong>Related projects</strong><a href="huami-en.html">Shared device connectivity at Huami <span>↗</span></a><a href="secure-access-en.html">Enterprise secure access SDK <span>↗</span></a></nav>
+<div class="actions"><a class="button" href="../index-en.html#projects">All projects</a><a class="button" href="#main">Back to top ↑</a></div>
+</article>
+</div>
+</main><footer class="wrap footer"><span>© 2026 Jianqiu Gai · Built with engineering judgment & AI</span><span><a href="https://github.com/Kennaki">GitHub</a> · <a href="https://kennaki.github.io/archives/">Blog archive</a></span></footer><script src="/js/site-traffic.js" defer></script></body></html>
