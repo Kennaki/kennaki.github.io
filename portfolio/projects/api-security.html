@@ -239,7 +239,7 @@
 <p>异常 User-Agent 检测曾出现过一次很有代表性的故障。编译产物检查和单独运行都支持这条逻辑，但联调时没有生成预期事件。AI 提出了新旧作业同时消费的假设。现场实例检查没有支持这个解释，消费组的判断也无法和当时的运行记录对上。后来相同测试恢复正常，根因仍然未定。</p>
 <p>这件事让我在复盘时坚持分开记录三类证据。源码说明设计了什么，交付包说明带去了什么，运行记录说明当时看见了什么。三者对不上时，先保留差异。能复现的修复写清验证步骤，暂时无法解释的现象留在后续回归清单里。</p>
 <p>这个项目最终留下了一条可以逐层追查的路径。从控制台上的一个数字，能回查对应的查询条件、写入文档、作业入口和原始字段。对接手系统的人来说，这也是判断下一次需求应该改在哪里的起点。</p></div>
-<section id="english" lang="en"><h2>Real-time API monitoring with Flink</h2><p class="abstract">A request appears twice on a dashboard. Follow the records through five Flink jobs and Elasticsearch to find where the counts diverge.</p><a class="button" href="api-security-en.html">Read the full case study ↗</a></section>
+<section id="english" lang="en"><h2>Real-time API monitoring with Flink</h2><p class="abstract">How could a dashboard count one request twice? Follow the records through five Flink jobs and Elasticsearch to find where the counts diverge.</p><a class="button" href="api-security-en.html">Read the full case study ↗</a></section>
 <nav class="more" aria-label="相关项目"><strong>相关项目</strong><a href="mobile-security.html">iOS 安全监测 SDK <span>↗</span></a><a href="secure-access.html">企业安全接入 SDK <span>↗</span></a></nav>
 <div class="actions"><a class="button" href="../index.html#projects">返回项目列表</a>
 <a class="button" href="#main">回到顶部 ↑</a></div>
