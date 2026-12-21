@@ -1,0 +1,70 @@
+.reading .article-layout {padding-top:32px}
+.reading .article-head {padding-bottom:27px}
+.reading .article-head .deck {text-wrap:balance;max-width:940px}
+.reading .intro-copy section {scroll-margin-top:18px}
+.reading .intro-copy section+section {margin-top:44px;padding-top:26px;border-top:1px solid var(--line)}
+.reading .intro-copy h2 {margin:0 0 14px;border:0;padding:0;font-size:clamp(22px,2.3vw,28px)}
+.reading .intro-copy h3 {margin:22px 0 7px;font-size:18px}
+.reading .intro-copy p {text-wrap:pretty}
+.reading .toc .append-link {border-top:1px solid var(--line);margin-top:12px;padding-top:14px;color:var(--accent);font-weight:700;grid-template-columns:42px auto}
+.reading .toc .append-link b {font:inherit;font-weight:400}
+.reading .intro-copy figure {margin:23px 0 20px}
+.reading .intro-copy figcaption {line-height:1.65;display:flex;align-items:baseline}
+.reading .intro-copy figcaption a {text-decoration:underline;text-underline-offset:4px}
+.reading .steps-chart {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:0;gap:24px;margin:0;list-style:none}
+.reading .steps-chart li {position:relative;margin:0;background:#e7eff6;color:#153e59;padding:15px 5px 16px;text-align:center;line-height:1.5;border-top:3px solid #4b799c}
+.reading .steps-chart li:nth-child(2),.reading .steps-chart li:nth-child(3) {background:#e0f1ed;color:#124b4b;border-color:#39807d}
+.reading .steps-chart li:last-child {background:#f6ecd7;border-color:#bd9055;color:#61401a}
+.steps-chart b,.steps-chart span {display:block}
+.steps-chart span {font-size:14px;margin-top:5px}
+.steps-chart li+li:before {content:"";background:#677f8b;position:absolute;width:16px;height:10px;left:-20px;top:calc(50% - 5px);clip-path:polygon(0 42%,64% 42%,64% 0,100% 50%,64% 100%,64% 58%,0 58%)}
+.intro-copy .arch-view {display:block;border:1px solid var(--line);background:white;overflow:auto;cursor:zoom-in}
+.arch-view img {display:block;width:100%;height:auto;margin:auto}
+.reading .intro-copy .arch-view img {max-width:var(--natural)}
+.reading #qa {margin:46px 0 20px;border-block:1px solid #a3b6c2;scroll-margin:16px}
+#qa .qa-jump {display:grid;gap:8px;margin:18px 0 26px;padding-bottom:18px;border-bottom:1px solid var(--line)}
+#qa .qa-jump a {display:flex;gap:10px;font-size:15px;color:var(--accent)}
+#qa .qa-jump a:hover {text-decoration:underline}
+#qa .qa-jump b {flex:none;white-space:nowrap;font-weight:normal;font-family:Consolas,monospace}
+#qa #qa-heading {margin:0 0 10px;border:0;padding:25px 0 0;font-size:clamp(21px,2.3vw,28px)}
+#qa .qa-title {margin:0 0 14px;font-size:17px;font-weight:600;color:var(--ink)}
+#qa .qa-end {display:inline-block;margin:10px 0 18px;color:var(--accent)}
+@media (max-width:1020px) and (min-width:851px) {
+ .reading .article-layout {grid-template-columns:164px minmax(0,1fr);gap:34px}
+ .reading .steps-chart {gap:18px}
+ .reading .steps-chart span {font-size:13px}
+ .steps-chart li+li:before {left:-16px;width:14px}
+}
+@media(max-width:850px) {
+ .reading .article-layout {padding-top:16px;gap:22px}
+ .reading .toc {display:flex;gap:2px 18px;flex-wrap:wrap;padding:0 0 13px}
+ .reading .toc strong,.reading .toc .skip-list,.reading .toc b {display:none}
+ .reading .toc a,.reading .toc .append-link {border:0;display:block;padding:4px 0;margin:0;color:#205b7c}
+ .reading .prose .intro-copy h2 {margin-top:0}
+ .reading .article-head {padding-bottom:18px}
+}
+@media(max-width:680px) {
+ .reading .steps-chart {display:flex;flex-direction:column;gap:17px}
+ .reading .steps-chart li {display:grid;grid-template-columns:42% 58%;align-items:center;padding:12px 0;border-top:0;border-left:3px solid #4b799c}
+ .reading .steps-chart span {border-left:1px solid #8098a466;padding:0 4px;margin:0}
+ .steps-chart li+li:before {top:-14px;left:calc(50% - 9px);transform:rotate(90deg);width:12px}
+ .reading .intro-copy figcaption {display:block;font-size:13px}
+ .reading .intro-copy figcaption a {display:inline-block;margin:4px 0 0 6px}
+ .reading .intro-copy .arch-view img {max-width:420px}
+ .reading .intro-copy section+section {margin-top:30px;padding-top:20px}
+}
+@media print{
+ .reading .arch-view img {min-width:0!important;max-height:62vh;object-fit:contain}
+}
+@media(max-width:540px){.reading .intro-copy .arch-view img {max-width:355px}}
+
+html:lang(en) .reading .steps-chart li {font-size:16px;padding-inline:6px;overflow-wrap:normal}
+html:lang(en) .reading .steps-chart span {font-size:14px}
+html:lang(en) .reading .steps-chart b {line-height:1.25}
+html:lang(en) .reading .toc a.append-link {display:block}
+html:lang(en) .reading .intro-copy figcaption {line-height:1.55}
+@media(max-width:680px){
+ html:lang(en) .reading .steps-chart li {font-size:15px}
+ html:lang(en) .reading .steps-chart span {font-size:13px}
+ html:lang(en) .reading .toc {gap:2px 14px}
+}
