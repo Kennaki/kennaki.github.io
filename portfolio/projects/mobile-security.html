@@ -1,14 +1,32 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>iOS 安全监测 SDK：一次异常，应该发几条告警？ | Jianqiu Gai</title><meta name="description" content="同一风险连续出现、恢复后再次出现，平台应该收到几条告警？从检测调度、状态复位到分路投递，逐层判断。"><link rel="canonical" href="https://kennaki.github.io/portfolio/projects/mobile-security.html"><meta property="og:title" content="iOS 安全监测 SDK：一次异常，应该发几条告警？"><meta property="og:description" content="同一风险连续出现、恢复后再次出现，平台应该收到几条告警？从检测调度、状态复位到分路投递，逐层判断。"><meta property="og:type" content="article"><meta property="og:url" content="https://kennaki.github.io/portfolio/projects/mobile-security.html"><meta name="theme-color" content="#f6f5f0"><link rel="icon" href="../assets/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../assets/site.css"><link rel="stylesheet" href="../assets/reading.css"><link rel="alternate" hreflang="en" href="https://kennaki.github.io/portfolio/projects/mobile-security-en.html"><link rel="alternate" hreflang="zh-CN" href="https://kennaki.github.io/portfolio/projects/mobile-security.html"></head><body><a class="skip" href="#main">跳到正文</a><header class="topbar"><nav class="wrap nav" aria-label="Main navigation"><a class="brand" href="../index.html">盖剑秋<span>ENGINEERING NOTES</span></a><div class="navlinks"><a href="../index.html#projects">精选项目</a><a href="../about.html">关于我</a><a href="../resume/resume-zh.html">简历</a><a href="mobile-security-en.html" hreflang="en">EN</a></div></nav></header>
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>iOS 移动安全监测 SDK | Jianqiu Gai</title><meta name="description" content="在业务 App 运行期间检查设备和进程环境，向管理平台报告越狱、调试、注入和 Hook 等风险的变化。"><link rel="canonical" href="https://kennaki.github.io/portfolio/projects/mobile-security.html"><meta property="og:title" content="iOS 移动安全监测 SDK"><meta property="og:description" content="在业务 App 运行期间检查设备和进程环境，向管理平台报告越狱、调试、注入和 Hook 等风险的变化。"><meta property="og:type" content="article"><meta property="og:url" content="https://kennaki.github.io/portfolio/projects/mobile-security.html"><meta name="theme-color" content="#f6f5f0"><link rel="icon" href="../assets/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../assets/site.css"><link rel="stylesheet" href="../assets/reading.css"><link rel="alternate" hreflang="en" href="https://kennaki.github.io/portfolio/projects/mobile-security-en.html"><link rel="alternate" hreflang="zh-CN" href="https://kennaki.github.io/portfolio/projects/mobile-security.html"><link rel="stylesheet" href="../assets/intro/intro.css"></head><body><a class="skip" href="#main">跳到正文</a><header class="topbar"><nav class="wrap nav" aria-label="Main navigation"><a class="brand" href="../index.html">盖剑秋<span>ENGINEERING NOTES</span></a><div class="navlinks"><a href="../index.html#projects">精选项目</a><a href="../about.html">关于我</a><a href="../resume/resume-zh.html">简历</a><a href="mobile-security-en.html" hreflang="en">EN</a></div></nav></header>
 <main id="main" class="wrap reading">
 <header class="article-head">
 <div class="breadcrumb"><a href="../index.html#projects">工程项目</a>　/　移动安全</div>
-<h1>iOS 安全监测 SDK：一次异常，应该发几条告警？</h1>
-<p class="deck">同一风险连续出现、恢复后再次出现，平台应该收到几条告警？从检测调度、状态复位到分路投递，逐层判断。</p>
+<h1>iOS 移动安全监测 SDK</h1>
+<p class="deck">在业务 App 运行期间检查设备和进程环境，向管理平台报告越狱、调试、注入和 Hook 等风险的变化。</p>
 <div class="meta"><span>iOS 端接管与检测增强</span><span>Objective-C · Swift · C/C++ · GCD</span></div>
 </header>
 <div class="article-layout">
-<nav aria-label="文章目录" class="toc"><a class="skip-list" href="#text">跳至正文 ↓</a><strong>本文目录</strong><a href="#part1"><b>01</b>把宿主接入与检测时机分开</a><a href="#part2"><b>02</b>策略请求失败后，SDK 在执行哪一版规则？</a><a href="#part3"><b>03</b>运行期复查怎样安排，才不会挤在启动时</a><a href="#part4"><b>04</b>正常设备上的异常信号，应该留下还是删掉？</a><a href="#part5"><b>05</b>什么时候应该把风险状态复位</a><a href="#part6"><b>06</b>一个接收方成功，另一个失败，队列应该删哪条？</a><a href="#part7"><b>07</b>交付时，我会把验收拆到每个阶段</a><a href="#english" lang="en"><b>EN</b>English overview</a></nav>
+<nav aria-label="文章目录" class="toc"><strong>本文目录</strong><a href="#process"><b>01</b>业务流程</a><a href="#architecture"><b>02</b>系统架构</a><a href="#technology"><b>03</b>技术实现</a><a href="#delivery"><b>04</b>我的工作</a><a class="append-link" href="#qa"><b>附录</b>技术问答</a></nav>
 <article class="prose" id="text">
+<div class="intro-copy">
+<section id="process"><h2>从应用启动到风险告警</h2>
+<p>企业移动应用在登录后可能长时间驻留。用户切到别的应用、换了网络，再回到原来的业务页面时，进程和网络环境都可能已经变化。为此，SDK 把安全检查延伸到应用运行期间，让管理平台能区分新出现的风险、持续中的异常和已经恢复的状态。</p>
+<figure><ol class="steps-chart" aria-label="业务流程"><li><b>接入应用</b><span>初始化与用户绑定</span></li><li><b>按策略复检</b><span>检查设备和进程</span></li><li><b>识别变化</b><span>判定风险状态</span></li><li><b>分路上报</b><span>各接收方单独确认</span></li></ol>
+<figcaption><span>图 1　以一条需要上报的风险为例。持续命中同一状态时，流程可以停在状态判断这一步。</span><a href="../assets/intro/mobile-security-flow.svg" target="_blank" rel="noopener">查看流程图 ↗</a></figcaption></figure>
+<p>以越狱检测为例。首次确认异常时，SDK 记录活跃状态并生成告警。后续检查连续命中，平台只需保留这段风险仍在持续的信息。等主检查和补充检查都确认恢复，SDK 再发送状态消失的消息。把这两条消息放在一起，管理人员就能区分一段持续的异常和恢复后的再次发生。</p></section>
+<section id="architecture"><h2>宿主接入、检测与投递</h2>
+<p>业务 App 通过 Objective-C 接口初始化 SDK，登录后再绑定用户。主策略决定启用哪些检查，应用前后台和网络变化影响执行时机。检测器输出的信号先交给状态逻辑，再由投递模块处理需要发送的事件。</p>
+<figure><a class="arch-view" href="../assets/intro/mobile-security-arch.svg" target="_blank" rel="noopener" style="--natural:492px">
+<picture><source media="(max-width: 540px)" srcset="../assets/intro/mobile-security-narrow.svg"><img src="../assets/intro/mobile-security-arch.svg" alt="策略与系统事件共同影响调度，检测结果经状态判断后按接收方入队。"></picture></a>
+<figcaption><span>图 2　图中以两个接收方为例。主策略控制检测范围，业务上下文可以改变投递目标。</span><a href="../assets/intro/mobile-security-arch.svg" target="_blank" rel="noopener">放大架构图 ↗</a></figcaption></figure>
+</section><section id="technology"><h2>运行期检测与可靠投递</h2><h3>SwiftUI 与 Objective-C</h3><p>我用 SwiftUI 示例宿主验证初始化、登录和子应用切换。用户变化时，SDK 递增一个版本号，部分异步回调会核对该版本，避免沿用上一位用户的结果。</p><h3>GCD 串行队列</h3><p>调度器按到期时间安排单次定时器，错开不同检查项。应用转入后台时暂停计时，回到前台时补查到期项，切网时合并代理与证书检查。</p><h3>Mach-O 与 Objective-C Runtime</h3><p>原生检测组件核对导入槽和方法实现的来源，寻找调用路径被改写的迹象。正常设备上也会出现的线程统计信号只作为诊断信息，避免单独据此触发告警。</p><h3>本地事件队列</h3><p>同一事件按接收方分别入队。一路确认成功后只删除该路记录，其余失败项可以在容量和有效期允许的范围内补传。</p></section>
+<section id="delivery"><h2>接管与验证</h2><p>原供应商停止支持后，我接管了 iOS 端检测能力，保留宿主的接入方式，推进运行期复查、异常信号校准和告警验证。运行期注入测试覆盖了同一进程中风险出现、恢复和再次出现的过程。这个用例可以验证状态复位，长期运行的功耗仍需在相同设备和负载下单独测量。</p></section>
+</div>
+<section id="qa" aria-labelledby="qa-heading">
+<h2 id="qa-heading">附录 · 技术问答与工程复盘</h2>
+<p class="qa-title">iOS 安全监测 SDK：一次异常，应该发几条告警？</p>
+<nav class="qa-jump" aria-label="问答章节"><a href="#part1"><b>01</b>把宿主接入与检测时机分开</a><a href="#part2"><b>02</b>策略请求失败后，SDK 在执行哪一版规则？</a><a href="#part3"><b>03</b>运行期复查怎样安排，才不会挤在启动时</a><a href="#part4"><b>04</b>正常设备上的异常信号，应该留下还是删掉？</a><a href="#part5"><b>05</b>什么时候应该把风险状态复位</a><a href="#part6"><b>06</b>一个接收方成功，另一个失败，队列应该删哪条？</a><a href="#part7"><b>07</b>交付时，我会把验收拆到每个阶段</a></nav>
 <div class="chapters"><p><strong>同一部手机连续三轮检测到相同风险，第四轮恢复正常，第五轮风险再次出现。管理平台应该看到几条消息？</strong></p>
 <p>如果每轮都发，平台很难分清是三次独立事件，还是一个持续状态。如果只记住“这台设备已经报过”，第五轮真正的新变化又会被吞掉。</p>
 <p>接手移动安全监测 SDK 后，我把这类问题拆成三层。检测器判断这一次看到了什么，状态判断决定是否生成新事件，投递队列负责把这条事件送到需要它的地方。<strong>检测次数、事件条数和网络请求次数，各自有不同的计数规则。</strong></p>
@@ -183,6 +201,7 @@ if (!shouldReport) {
 </tr>
 </tbody></table></div>
 <p>一条告警真正有用，既要能解释它为什么出现，也要能解释它为什么没有重复出现，以及它最后送到了哪里。这是我接手这套 SDK 后最重视的交付标准。</p></div>
+<a class="qa-end" href="#qa">返回问答目录 ↑</a></section>
 <section id="english" lang="en"><h2>iOS security monitoring SDK</h2><p class="abstract">Three positive checks, a recovery and a recurrence. Follow the decisions that turn observations into events and deliver them to separate destinations.</p><a class="button" href="mobile-security-en.html">Read the full case study ↗</a></section>
 <nav class="more" aria-label="相关项目"><strong>相关项目</strong><a href="secure-access.html">企业安全接入 SDK <span>↗</span></a><a href="api-security.html">API 实时监测与安全分析 <span>↗</span></a></nav>
 <div class="actions"><a class="button" href="../index.html#projects">返回项目列表</a>

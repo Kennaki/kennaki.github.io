@@ -1,14 +1,32 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>在涂鸦智能做 iOS 开发，设备接入要过哪几关？ | Jianqiu Gai</title><meta name="description" content="从 Wi-Fi 配网到 Alexa 和 Google Home 绑定，再到用 USB 驱动手机重复测试，拆解设备接入的不同环节。"><link rel="canonical" href="https://kennaki.github.io/portfolio/projects/tuya.html"><meta property="og:title" content="在涂鸦智能做 iOS 开发，设备接入要过哪几关？"><meta property="og:description" content="从 Wi-Fi 配网到 Alexa 和 Google Home 绑定，再到用 USB 驱动手机重复测试，拆解设备接入的不同环节。"><meta property="og:type" content="article"><meta property="og:url" content="https://kennaki.github.io/portfolio/projects/tuya.html"><meta name="theme-color" content="#f6f5f0"><link rel="icon" href="../assets/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../assets/site.css"><link rel="stylesheet" href="../assets/reading.css"><link rel="alternate" hreflang="en" href="https://kennaki.github.io/portfolio/projects/tuya-en.html"><link rel="alternate" hreflang="zh-CN" href="https://kennaki.github.io/portfolio/projects/tuya.html"></head><body><a class="skip" href="#main">跳到正文</a><header class="topbar"><nav class="wrap nav" aria-label="Main navigation"><a class="brand" href="../index.html">盖剑秋<span>ENGINEERING NOTES</span></a><div class="navlinks"><a href="../index.html#projects">精选项目</a><a href="../about.html">关于我</a><a href="../resume/resume-zh.html">简历</a><a href="tuya-en.html" hreflang="en">EN</a></div></nav></header>
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>涂鸦智能 · 商用设备 SDK 与交付工具 | Jianqiu Gai</title><meta name="description" content="为自有应用和第三方开发者提供 Wi-Fi 配网、设备查询与定时能力，支持定制应用绑定智能家居平台，并用自动化工具协助硬件样品测试与包体积检查。"><link rel="canonical" href="https://kennaki.github.io/portfolio/projects/tuya.html"><meta property="og:title" content="涂鸦智能 · 商用设备 SDK 与交付工具"><meta property="og:description" content="为自有应用和第三方开发者提供 Wi-Fi 配网、设备查询与定时能力，支持定制应用绑定智能家居平台，并用自动化工具协助硬件样品测试与包体积检查。"><meta property="og:type" content="article"><meta property="og:url" content="https://kennaki.github.io/portfolio/projects/tuya.html"><meta name="theme-color" content="#f6f5f0"><link rel="icon" href="../assets/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../assets/site.css"><link rel="stylesheet" href="../assets/reading.css"><link rel="alternate" hreflang="en" href="https://kennaki.github.io/portfolio/projects/tuya-en.html"><link rel="alternate" hreflang="zh-CN" href="https://kennaki.github.io/portfolio/projects/tuya.html"><link rel="stylesheet" href="../assets/intro/intro.css"></head><body><a class="skip" href="#main">跳到正文</a><header class="topbar"><nav class="wrap nav" aria-label="Main navigation"><a class="brand" href="../index.html">盖剑秋<span>ENGINEERING NOTES</span></a><div class="navlinks"><a href="../index.html#projects">精选项目</a><a href="../about.html">关于我</a><a href="../resume/resume-zh.html">简历</a><a href="tuya-en.html" hreflang="en">EN</a></div></nav></header>
 <main id="main" class="wrap reading">
 <header class="article-head">
-<div class="breadcrumb"><a href="../index.html#earlier">工程项目</a>　/　智能设备</div>
-<h1>在涂鸦智能做 iOS 开发，设备接入要过哪几关？</h1>
-<p class="deck">从 Wi-Fi 配网到 Alexa 和 Google Home 绑定，再到用 USB 驱动手机重复测试，拆解设备接入的不同环节。</p>
+<div class="breadcrumb"><a href="../index.html#projects">工程项目</a>　/　智能设备</div>
+<h1>涂鸦智能 · 商用设备 SDK 与交付工具</h1>
+<p class="deck">为自有应用和第三方开发者提供 Wi-Fi 配网、设备查询与定时能力，支持定制应用绑定智能家居平台，并用自动化工具协助硬件样品测试与包体积检查。</p>
 <div class="meta"><span>iOS 开发工程师</span><span>Objective-C · C · Universal Link · PeerTalk · Python</span></div>
 </header>
 <div class="article-layout">
-<nav aria-label="文章目录" class="toc"><a class="skip-list" href="#text">跳至正文 ↓</a><strong>本文目录</strong><a href="#part1"><b>01</b>配网协议变了，接入方需要知道什么？</a><a href="#part2"><b>02</b>同样是设备绑定，两个平台的跳转方向相反</a><a href="#part3"><b>03</b>让手机按指令重复跑样品测试</a><a href="#part4"><b>04</b>把一次包体积增长拆到模块和资源</a><a href="#part5"><b>05</b>我后来怎样判断一项 SDK 能力是否好用</a></nav>
+<nav aria-label="文章目录" class="toc"><strong>本文目录</strong><a href="#process"><b>01</b>业务流程</a><a href="#architecture"><b>02</b>系统架构</a><a href="#technology"><b>03</b>技术实现</a><a href="#delivery"><b>04</b>我的工作</a><a class="append-link" href="#qa"><b>附录</b>技术问答</a></nav>
 <article class="prose" id="text">
+<div class="intro-copy">
+<section id="process"><h2>从手机配网到确认设备状态</h2>
+<p>一款智能设备交到用户手里，首先要通过手机接入网络。涂鸦智能、智能生活以及不同品牌的定制 App 都需要这项能力。我在涂鸦负责商用 iOS SDK 的配网与定时模块，维护底层发包代码，也参与第三方平台绑定和交付工具开发。</p>
+<figure><ol class="steps-chart" aria-label="业务流程"><li><b>应用接入</b><span>集成商用 SDK</span></li><li><b>发起配网</b><span>调用配网接口</span></li><li><b>发送报文</b><span>按设备协议发包</span></li><li><b>确认结果</b><span>结合设备状态判断</span></li></ol>
+<figcaption><span>图 1　配网职责示意。报文发送和设备完成入网是两个环节，具体确认方式取决于接入协议。</span><a href="../assets/intro/tuya-flow.svg" target="_blank" rel="noopener">查看流程图 ↗</a></figcaption></figure>
+<p>对 App 开发者来说，设备暂时离线和配网失败需要不同的界面处理。扩展配网和查询协议时，我会同时检查旧版调用方使用的参数、返回结果的含义和接入文档。底层增加一种报文之后，应用仍然要能判断当前进度，才能决定继续等待、查询状态还是提示用户。</p></section>
+<section id="architecture"><h2>应用接入与设备协议</h2>
+<p>自有 App 和外部开发者都能使用商用 SDK，外部项目可以通过 CocoaPods 或 GitHub 获取。Objective-C 接口承接业务操作，底层纯 C 模块负责发包。团队把发包能力独立出来，供有需要的 PaaS 客户单独使用。</p>
+<figure><a class="arch-view" href="../assets/intro/tuya-arch.svg" target="_blank" rel="noopener" style="--natural:611px">
+<picture><source media="(max-width: 540px)" srcset="../assets/intro/tuya-narrow.svg"><img src="../assets/intro/tuya-arch.svg" alt="应用可以集成完整的 iOS SDK，PaaS 客户也可以单独集成底层发包模块。"></picture></a>
+<figcaption><span>图 2　图中列出两种集成粒度，只展开配网相关的发包路径。第三方绑定和实验室工具各有独立流程。</span><a href="../assets/intro/tuya-arch.svg" target="_blank" rel="noopener">放大架构图 ↗</a></figcaption></figure>
+</section><section id="technology"><h2>第三方绑定与交付工具</h2><h3>Universal Link 与定制应用</h3><p>在当时的 Alexa 对接中，对方唤起涂鸦侧 App，由涂鸦侧提供绑定数据。Google Home 项目的唤起方向相反。我参与了四级域名的 Universal Link 方案，让不同品牌的链接能打开对应的定制应用。</p><h3>PeerTalk、USB 与真机测试</h3><p>硬件同事要在多种路由器下重复验证样品。我搭建 Mac 与 iPhone 的通信环境，让电脑接收云端测试指令，再经 USB 驱动手机执行配网、控制或 OTA 升级。USB 传输测试命令，Wi-Fi 承担实际的配网测试。</p><h3>Python 与 CI</h3><p>在构建过程中，我用 LinkMap 筛查疑似未用文件，统计模块与静态库的大小，对图片去重和压缩，并发送超限提醒。开发者可以沿报告定位体积增长来自哪个模块或哪类资源。</p></section>
+<section id="delivery"><h2>面向不同使用者的交付</h2><p>2018 年 10 月至 2020 年 1 月，我在杭州参与这几条产品线的开发。对应用开发者，交付物是可集成的 SDK、协议扩展和接口说明。对硬件测试同事，交付物是可以反复执行的样品测试任务。对负责发版的团队，包体积报告则把一次构建的变化落实到具体模块和资源。</p></section>
+</div>
+<section id="qa" aria-labelledby="qa-heading">
+<h2 id="qa-heading">附录 · 技术问答与工程复盘</h2>
+<p class="qa-title">在涂鸦智能做 iOS 开发，设备接入要过哪几关？</p>
+<nav class="qa-jump" aria-label="问答章节"><a href="#part1"><b>01</b>配网协议变了，接入方需要知道什么？</a><a href="#part2"><b>02</b>同样是设备绑定，两个平台的跳转方向相反</a><a href="#part3"><b>03</b>让手机按指令重复跑样品测试</a><a href="#part4"><b>04</b>把一次包体积增长拆到模块和资源</a><a href="#part5"><b>05</b>我后来怎样判断一项 SDK 能力是否好用</a></nav>
 <div class="chapters"><p>一次配网调用发出后，设备可能离线，结果也可能迟到。对接入 SDK 的开发者来说，接下来该等、该查，还是该提示用户重试？</p>
 <p><strong class="byline"><span>涂鸦智能（杭州） · <span class="dates">2018.10–2020.01</span></span><span>iOS 开发工程师</span></strong></p>
 <p>我在涂鸦负责商用智能设备 SDK 的配网和定时功能，也参与了 Alexa、Google Home 的云云绑定。工作中我需要考虑三类人的需求。应用开发者需要明确的接口，做定制交付的同事需要把用户带到正确的 App，硬件测试工程师则要在不同路由器下反复验证同一批设备。</p>
@@ -69,9 +87,10 @@
 <h2 id="part5">5. 我后来怎样判断一项 SDK 能力是否好用</h2>
 <p>做设备接入时，我习惯从接手这项工作的人往回看。调用方拿到结果，能不能判断设备处于什么状态？定制应用的开发者拿到链接，能不能知道该检查哪个版本和权限？测试同事拿到样品，能不能重复执行同一组操作？</p>
 <p>回到开头的配网问题，我会先把“发送完成”“仍在等待设备结果”和“已确认配网结果”分清楚，再讨论界面该不该提示重试。对调用方来说，这三个答案会带来完全不同的下一步。</p></div>
+<a class="qa-end" href="#qa">返回问答目录 ↑</a></section>
 
 <nav class="more" aria-label="相关项目"><strong>相关项目</strong><a href="huami.html">华米 · 设备连接模块化 <span>↗</span></a><a href="secure-access.html">企业安全接入 SDK <span>↗</span></a></nav>
-<div class="actions"><a class="button" href="../index.html#earlier">返回项目列表</a>
+<div class="actions"><a class="button" href="../index.html#projects">返回项目列表</a>
 <a class="button" href="#main">回到顶部 ↑</a></div>
 </article>
 </div>

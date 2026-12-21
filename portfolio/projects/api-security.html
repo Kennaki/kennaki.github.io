@@ -1,14 +1,32 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>基于 Apache Flink 的 API 实时监测与安全分析系统 | Jianqiu Gai</title><meta name="description" content="一条请求产生两份记录，首页该算几次访问？从数据采集、五个 Flink 作业到控制台查询，追踪同一个统计口径。"><link rel="canonical" href="https://kennaki.github.io/portfolio/projects/api-security.html"><meta property="og:title" content="基于 Apache Flink 的 API 实时监测与安全分析系统"><meta property="og:description" content="一条请求产生两份记录，首页该算几次访问？从数据采集、五个 Flink 作业到控制台查询，追踪同一个统计口径。"><meta property="og:type" content="article"><meta property="og:url" content="https://kennaki.github.io/portfolio/projects/api-security.html"><meta name="theme-color" content="#f6f5f0"><link rel="icon" href="../assets/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../assets/site.css"><link rel="stylesheet" href="../assets/reading.css"><link rel="alternate" hreflang="en" href="https://kennaki.github.io/portfolio/projects/api-security-en.html"><link rel="alternate" hreflang="zh-CN" href="https://kennaki.github.io/portfolio/projects/api-security.html"></head><body><a class="skip" href="#main">跳到正文</a><header class="topbar"><nav class="wrap nav" aria-label="Main navigation"><a class="brand" href="../index.html">盖剑秋<span>ENGINEERING NOTES</span></a><div class="navlinks"><a href="../index.html#projects">精选项目</a><a href="../about.html">关于我</a><a href="../resume/resume-zh.html">简历</a><a href="api-security-en.html" hreflang="en">EN</a></div></nav></header>
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>移动 API 实时监测与安全分析系统 | Jianqiu Gai</title><meta name="description" content="把移动应用的 HTTP 访问日志转成三类可查询的数据。运营人员可以追查一次调用、盘点接口资产，也可以从风险记录回看触发规则的请求。"><link rel="canonical" href="https://kennaki.github.io/portfolio/projects/api-security.html"><meta property="og:title" content="移动 API 实时监测与安全分析系统"><meta property="og:description" content="把移动应用的 HTTP 访问日志转成三类可查询的数据。运营人员可以追查一次调用、盘点接口资产，也可以从风险记录回看触发规则的请求。"><meta property="og:type" content="article"><meta property="og:url" content="https://kennaki.github.io/portfolio/projects/api-security.html"><meta name="theme-color" content="#f6f5f0"><link rel="icon" href="../assets/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../assets/site.css"><link rel="stylesheet" href="../assets/reading.css"><link rel="alternate" hreflang="en" href="https://kennaki.github.io/portfolio/projects/api-security-en.html"><link rel="alternate" hreflang="zh-CN" href="https://kennaki.github.io/portfolio/projects/api-security.html"><link rel="stylesheet" href="../assets/intro/intro.css"></head><body><a class="skip" href="#main">跳到正文</a><header class="topbar"><nav class="wrap nav" aria-label="Main navigation"><a class="brand" href="../index.html">盖剑秋<span>ENGINEERING NOTES</span></a><div class="navlinks"><a href="../index.html#projects">精选项目</a><a href="../about.html">关于我</a><a href="../resume/resume-zh.html">简历</a><a href="api-security-en.html" hreflang="en">EN</a></div></nav></header>
 <main id="main" class="wrap reading">
 <header class="article-head">
 <div class="breadcrumb"><a href="../index.html#projects">工程项目</a>　/　实时数据处理</div>
-<h1>基于 Apache Flink 的 API 实时监测与安全分析系统</h1>
-<p class="deck">一条请求产生两份记录，首页该算几次访问？从数据采集、五个 Flink 作业到控制台查询，追踪同一个统计口径。</p>
+<h1>移动 API 实时监测与安全分析系统</h1>
+<p class="deck">把移动应用的 HTTP 访问日志转成三类可查询的数据。运营人员可以追查一次调用、盘点接口资产，也可以从风险记录回看触发规则的请求。</p>
 <div class="meta"><span>需求拆解、跨层联调与交付</span><span>Zeek · Kafka · Flink · Elasticsearch · Java</span></div>
 </header>
 <div class="article-layout">
-<nav aria-label="文章目录" class="toc"><a class="skip-list" href="#text">跳至正文 ↓</a><strong>本文目录</strong><a href="#part1"><b>01</b>从运营人员要查的三个问题出发</a><a href="#part2"><b>02</b>先拿到能解释的访问记录</a><a href="#part3"><b>03</b>四个作业包为什么启动了五个作业</a><a href="#part4"><b>04</b>一次请求能判断什么，什么要等窗口关闭</a><a href="#part5"><b>05</b>沿着控制台的一次点击查到 Elasticsearch</a><a href="#part6"><b>06</b>把本地构建变成可核对的交付物</a><a href="#part7"><b>07</b>AI 协作里，哪些判断需要我来做</a><a href="#english" lang="en"><b>EN</b>English overview</a></nav>
+<nav aria-label="文章目录" class="toc"><strong>本文目录</strong><a href="#process"><b>01</b>业务流程</a><a href="#architecture"><b>02</b>系统架构</a><a href="#technology"><b>03</b>技术实现</a><a href="#delivery"><b>04</b>我的工作</a><a class="append-link" href="#qa"><b>附录</b>技术问答</a></nav>
 <article class="prose" id="text">
+<div class="intro-copy">
+<section id="process"><h2>一次接口访问在控制台留下的记录</h2>
+<p>原有安全运营平台的部分分析能力依赖外部服务。后端调整后，运营人员仍要用熟悉的页面查询访问清单、接口资产、漏洞和敏感数据。我保留了原来的 Web 应用和页面交互，在后端接入新的采集、流式计算和检索链路。</p>
+<figure><ol class="steps-chart" aria-label="业务流程"><li><b>采集访问</b><span>组装 HTTP 会话</span></li><li><b>实时分析</b><span>识别应用与风险</span></li><li><b>分类存储</b><span>明细与资产分写</span></li><li><b>运营复核</b><span>筛选记录与查证</span></li></ol>
+<figcaption><span>图 1　从可观察的 HTTP 流量到控制台。一次访问可以同时更新资产、留下明细并触发检测。</span><a href="../assets/intro/api-security-flow.svg" target="_blank" rel="noopener">查看流程图 ↗</a></figcaption></figure>
+<p>以同一接口被两部手机调用为例。运营人员在访问清单中能分别查看两个请求的时间、设备和响应状态。在资产列表里，相同原始 URL、主机和请求方法对应的调用会汇入同一项资产。如果其中一次命中敏感字段规则，敏感数据页面还会多出一条可供复核的结果。</p></section>
+<section id="architecture"><h2>五个流式作业，共用一份日志</h2>
+<p>Zeek 将请求和响应组装成 HTTP 日志，经 Kafka 发送到同一主题。五个 Java 作业使用各自的消费组读取日志。访问明细作业保留单次调用，资产作业累加接口统计，另外三个作业分别检测攻击、漏洞和敏感数据。四个作业包启动五个入口，其中资产模块包含两个入口。</p>
+<figure><a class="arch-view" href="../assets/intro/api-security-arch.svg" target="_blank" rel="noopener" style="--natural:576px">
+<picture><source media="(max-width: 540px)" srcset="../assets/intro/api-security-narrow.svg"><img src="../assets/intro/api-security-arch.svg" alt="Zeek 和 Kafka 提供日志，Flink 五个作业分流写入 Elasticsearch，既有 Web 控制台查询展示。"></picture></a>
+<figcaption><span>图 2　图中按输出用途归为三组。风险一组包含三个独立作业，MySQL 为计算提供应用和规则配置。</span><a href="../assets/intro/api-security-arch.svg" target="_blank" rel="noopener">放大架构图 ↗</a></figcaption></figure>
+</section><section id="technology"><h2>计算、索引与查询口径</h2><h3>Zeek 与 Kafka</h3><p>采集脚本把请求头、请求体和响应片段归入同一次可观察的 HTTP 会话。Kafka 让各个作业独立读取同一条日志，各自决定输出哪些记录。</p><h3>Java 与 Flink DataStream</h3><p>部分规则可以逐条判定，跨请求行为需要时间窗口。例如，按令牌分组后在五分钟处理时间窗口里统计不同设备，才能观察同一令牌关联多台设备的情况。</p><h3>Elasticsearch</h3><p>访问明细逐条追加。资产用原始 URL、主机和请求方法组成的键做增量更新。即使路径相同，查询参数变化也可能产生另一项资产。访问量统计要限定文档类型，否则同一次访问产生的检测记录也可能被计入。</p><h3>Spring MVC 与 JSP</h3><p>查询层把索引中的数据转换成原页面识别的字段，保留筛选和分页交互。联调时，我把页面状态码全为 0 的问题追到嵌套 JSON 解析，修复后复核了页面显示的 200 响应。</p></section>
+<section id="delivery"><h2>从字段约定到内网交付</h2><p>我使用 Claude Code 和 Codex 辅助编码与准备测试材料，自己负责任务拆解、字段取舍、跨层联调和部署验证。交付时，我逐项核对采集脚本、四个作业 JAR、五个启动入口和 Web WAR，并检查 Kubernetes 实际使用的镜像。离线安装材料、部署手册和分项测试用例让接手人员可以按采集、计算、写入和页面查询逐段检查。</p></section>
+</div>
+<section id="qa" aria-labelledby="qa-heading">
+<h2 id="qa-heading">附录 · 技术问答与工程复盘</h2>
+<p class="qa-title">基于 Apache Flink 的 API 实时监测与安全分析系统</p>
+<nav class="qa-jump" aria-label="问答章节"><a href="#part1"><b>01</b>从运营人员要查的三个问题出发</a><a href="#part2"><b>02</b>先拿到能解释的访问记录</a><a href="#part3"><b>03</b>四个作业包为什么启动了五个作业</a><a href="#part4"><b>04</b>一次请求能判断什么，什么要等窗口关闭</a><a href="#part5"><b>05</b>沿着控制台的一次点击查到 Elasticsearch</a><a href="#part6"><b>06</b>把本地构建变成可核对的交付物</a><a href="#part7"><b>07</b>AI 协作里，哪些判断需要我来做</a></nav>
 <div class="chapters"><p><strong>一次请求，为什么会在首页算出两次访问？</strong></p>
 <p>一条移动应用请求经过监测链路，访问作业会记一笔明细。如果请求里还出现了符合规则的敏感字段，另一个作业就会再写一份检测结果。两份文档都对，但把它们相加，访问量就错了。</p>
 <p>在这个项目里，我需要让运营人员继续使用熟悉的控制台，既能查到一次请求的来龙去脉，也能判断一个接口被调用了多少次、哪些行为值得追查。最费心的工作，是让采集脚本、流处理作业、索引和页面对同一个数字有相同的解释。</p>
@@ -239,6 +257,7 @@
 <p>异常 User-Agent 检测曾出现过一次很有代表性的故障。编译产物检查和单独运行都支持这条逻辑，但联调时没有生成预期事件。AI 提出了新旧作业同时消费的假设。现场实例检查没有支持这个解释，消费组的判断也无法和当时的运行记录对上。后来相同测试恢复正常，根因仍然未定。</p>
 <p>这件事让我在复盘时坚持分开记录三类证据。源码说明设计了什么，交付包说明带去了什么，运行记录说明当时看见了什么。三者对不上时，先保留差异。能复现的修复写清验证步骤，暂时无法解释的现象留在后续回归清单里。</p>
 <p>这个项目最终留下了一条可以逐层追查的路径。从控制台上的一个数字，能回查对应的查询条件、写入文档、作业入口和原始字段。对接手系统的人来说，这也是判断下一次需求应该改在哪里的起点。</p></div>
+<a class="qa-end" href="#qa">返回问答目录 ↑</a></section>
 <section id="english" lang="en"><h2>Real-time API monitoring with Flink</h2><p class="abstract">How could a dashboard count one request twice? Follow the records through five Flink jobs and Elasticsearch to find where the counts diverge.</p><a class="button" href="api-security-en.html">Read the full case study ↗</a></section>
 <nav class="more" aria-label="相关项目"><strong>相关项目</strong><a href="mobile-security.html">iOS 安全监测 SDK <span>↗</span></a><a href="secure-access.html">企业安全接入 SDK <span>↗</span></a></nav>
 <div class="actions"><a class="button" href="../index.html#projects">返回项目列表</a>

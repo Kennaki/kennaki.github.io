@@ -1,14 +1,32 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>从表盘到世界时钟，华米的设备连接能力怎么拆？ | Jianqiu Gai</title><meta name="description" content="表盘和世界时钟能共用哪些能力？以小米运动和 Zepp 为例，讨论页面、业务规则与蓝牙设备连接的职责边界。"><link rel="canonical" href="https://kennaki.github.io/portfolio/projects/huami.html"><meta property="og:title" content="从表盘到世界时钟，华米的设备连接能力怎么拆？"><meta property="og:description" content="表盘和世界时钟能共用哪些能力？以小米运动和 Zepp 为例，讨论页面、业务规则与蓝牙设备连接的职责边界。"><meta property="og:type" content="article"><meta property="og:url" content="https://kennaki.github.io/portfolio/projects/huami.html"><meta name="theme-color" content="#f6f5f0"><link rel="icon" href="../assets/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../assets/site.css"><link rel="stylesheet" href="../assets/reading.css"><link rel="alternate" hreflang="en" href="https://kennaki.github.io/portfolio/projects/huami-en.html"><link rel="alternate" hreflang="zh-CN" href="https://kennaki.github.io/portfolio/projects/huami.html"></head><body><a class="skip" href="#main">跳到正文</a><header class="topbar"><nav class="wrap nav" aria-label="Main navigation"><a class="brand" href="../index.html">盖剑秋<span>ENGINEERING NOTES</span></a><div class="navlinks"><a href="../index.html#projects">精选项目</a><a href="../about.html">关于我</a><a href="../resume/resume-zh.html">简历</a><a href="huami-en.html" hreflang="en">EN</a></div></nav></header>
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>华米 · 小米运动与 Zepp 的设备连接组件化 | Jianqiu Gai</title><meta name="description" content="把可穿戴设备的蓝牙连接能力提炼为公共组件，让表盘、世界时钟等功能专注各自的业务规则，同时共用一套设备连接能力。"><link rel="canonical" href="https://kennaki.github.io/portfolio/projects/huami.html"><meta property="og:title" content="华米 · 小米运动与 Zepp 的设备连接组件化"><meta property="og:description" content="把可穿戴设备的蓝牙连接能力提炼为公共组件，让表盘、世界时钟等功能专注各自的业务规则，同时共用一套设备连接能力。"><meta property="og:type" content="article"><meta property="og:url" content="https://kennaki.github.io/portfolio/projects/huami.html"><meta name="theme-color" content="#f6f5f0"><link rel="icon" href="../assets/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../assets/site.css"><link rel="stylesheet" href="../assets/reading.css"><link rel="alternate" hreflang="en" href="https://kennaki.github.io/portfolio/projects/huami-en.html"><link rel="alternate" hreflang="zh-CN" href="https://kennaki.github.io/portfolio/projects/huami.html"><link rel="stylesheet" href="../assets/intro/intro.css"></head><body><a class="skip" href="#main">跳到正文</a><header class="topbar"><nav class="wrap nav" aria-label="Main navigation"><a class="brand" href="../index.html">盖剑秋<span>ENGINEERING NOTES</span></a><div class="navlinks"><a href="../index.html#projects">精选项目</a><a href="../about.html">关于我</a><a href="../resume/resume-zh.html">简历</a><a href="huami-en.html" hreflang="en">EN</a></div></nav></header>
 <main id="main" class="wrap reading">
 <header class="article-head">
-<div class="breadcrumb"><a href="../index.html#earlier">工程项目</a>　/　可穿戴设备</div>
-<h1>从表盘到世界时钟，华米的设备连接能力怎么拆？</h1>
-<p class="deck">表盘和世界时钟能共用哪些能力？以小米运动和 Zepp 为例，讨论页面、业务规则与蓝牙设备连接的职责边界。</p>
+<div class="breadcrumb"><a href="../index.html#projects">工程项目</a>　/　可穿戴设备</div>
+<h1>华米 · 小米运动与 Zepp 的设备连接组件化</h1>
+<p class="deck">把可穿戴设备的蓝牙连接能力提炼为公共组件，让表盘、世界时钟等功能专注各自的业务规则，同时共用一套设备连接能力。</p>
 <div class="meta"><span>iOS 开发与设备功能模块化项目负责人</span><span>Swift · SwiftUI · Bluetooth · CBB</span></div>
 </header>
 <div class="article-layout">
-<nav aria-label="文章目录" class="toc"><a class="skip-list" href="#text">跳至正文 ↓</a><strong>本文目录</strong><a href="#part1"><b>01</b>从两个不同的功能看同一条连接</a><a href="#part2"><b>02</b>连接组件应该知道多少业务细节？</a><a href="#part3"><b>03</b>用一个连接不可用的情形检查边界</a><a href="#part4"><b>04</b>作为项目负责人，我怎样拆工作</a><a href="#part5"><b>05</b>这次模块化留下了什么</a></nav>
+<nav aria-label="文章目录" class="toc"><strong>本文目录</strong><a href="#process"><b>01</b>业务流程</a><a href="#architecture"><b>02</b>系统架构</a><a href="#technology"><b>03</b>技术实现</a><a href="#delivery"><b>04</b>我的工作</a><a class="append-link" href="#qa"><b>附录</b>技术问答</a></nav>
 <article class="prose" id="text">
+<div class="intro-copy">
+<section id="process"><h2>从选择表盘到设备交互</h2>
+<p>在小米运动和 Zepp 中，用户可以选表盘，也可以选择要在世界时钟里查看的城市。两个页面处理的数据完全不同，但涉及向设备传递设置时，都需要先确认手机与设备之间能否通信。这段共用的工作，正是设备连接模块化的切入点。</p>
+<figure><ol class="steps-chart" aria-label="业务流程"><li><b>用户选择</b><span>表盘或城市</span></li><li><b>业务判断</b><span>确定设备操作</span></li><li><b>连接组件</b><span>提供通信能力</span></li><li><b>更新页面</b><span>呈现处理结果</span></li></ol>
+<figcaption><span>图 1　以需要设备交互的操作说明各方分工。箭头表示业务处理思路，具体调用次序随功能而异。</span><a href="../assets/intro/huami-flow.svg" target="_blank" rel="noopener">查看流程图 ↗</a></figcaption></figure>
+<p>以用户选好城市后蓝牙暂时不可用为例。连接组件可以说明设备当前无法通信。世界时钟模块知道用户选了哪些城市，可以决定是否保留这次选择，页面则根据业务决定更新显示。把这三项工作分开，连接组件就不需要了解城市列表或表盘选择器。</p></section>
+<section id="architecture"><h2>展示、业务与连接组件</h2>
+<p>我牵头调研并推进设备连接模块化，把可以在功能之间复用的连接能力抽取为公共组件（CBB）。功能侧通过约定的接口使用连接能力，蓝牙集成细节留在设备侧。接口设计的重点是让不同功能都能理解连接结果，同时给各自的交互保留空间。</p>
+<figure><a class="arch-view" href="../assets/intro/huami-arch.svg" target="_blank" rel="noopener" style="--natural:536px">
+<picture><source media="(max-width: 540px)" srcset="../assets/intro/huami-narrow.svg"><img src="../assets/intro/huami-arch.svg" alt="两个功能各自保留展示与业务规则，通过共用接口衔接设备连接组件和蓝牙集成。"></picture></a>
+<figcaption><span>图 2　以表盘和世界时钟说明复用范围。连线表示职责关系，省略各功能内部的类与具体方法。</span><a href="../assets/intro/huami-arch.svg" target="_blank" rel="noopener">放大架构图 ↗</a></figcaption></figure>
+</section><section id="technology"><h2>技术选型与修改范围</h2><h3>Swift、SwiftUI 与 MVVM</h3><p>我用 Swift 和 SwiftUI 开发业务功能，通过 MVVM 分开页面渲染和展示状态。调整表盘的选中效果时，开发者可以优先检查页面与展示状态，连接协议无需理解选中样式。</p><h3>Clean Architecture</h3><p>我用业务规则对设备能力的实际需求来定义接口。世界时钟模块关心操作能否继续，连接组件负责说明通信条件。两者通过约定交换结果，业务层可以独立处理城市选择规则。</p><h3>蓝牙集成与 CBB</h3><p>连接实现变化时，先核对公共接口返回的结果含义。如果含义保持一致，功能侧可以沿用原有判断。如果含义发生变化，就要检查使用同一接口的功能，分别验证它们在正常与异常状态下的表现。</p></section>
+<section id="delivery"><h2>组件落地与团队协作</h2><p>2020 年 1 月至 2022 年 4 月，我在南京华米科技开发和维护健康、表盘、实验室与世界时钟功能，参与蓝牙设备集成。作为设备功能模块化项目负责人，我负责拆解任务、协调研发资源，跟进连接组件交付和具体功能接入。我还参与了 SwiftUI 调研，开发 Git hook 工具并整理技术文档。</p></section>
+</div>
+<section id="qa" aria-labelledby="qa-heading">
+<h2 id="qa-heading">附录 · 技术问答与工程复盘</h2>
+<p class="qa-title">从表盘到世界时钟，华米的设备连接能力怎么拆？</p>
+<nav class="qa-jump" aria-label="问答章节"><a href="#part1"><b>01</b>从两个不同的功能看同一条连接</a><a href="#part2"><b>02</b>连接组件应该知道多少业务细节？</a><a href="#part3"><b>03</b>用一个连接不可用的情形检查边界</a><a href="#part4"><b>04</b>作为项目负责人，我怎样拆工作</a><a href="#part5"><b>05</b>这次模块化留下了什么</a></nav>
 <div class="chapters"><p>表盘和世界时钟都面向可穿戴设备。它们能共用多少代码？如果把其中一项功能换掉，哪些逻辑仍然应该保留？</p>
 <p><strong class="byline"><span>南京华米科技 · <span class="dates">2020.01–2022.04</span></span><span>iOS 开发 / 设备功能模块化项目负责人</span></strong></p>
 <p>我在小米运动（Mi Fit）和 Zepp 两款 App 里开发、维护健康、表盘、实验室和世界时钟功能，也参与蓝牙设备集成。作为设备功能模块化项目负责人，我牵头调研并实施了设备连接模块化，把可以复用的连接能力提炼为公共组件（CBB）。</p>
@@ -72,9 +90,10 @@
 <h2 id="part5">5. 这次模块化留下了什么</h2>
 <p>我牵头推进了设备连接相关 CBB 的落地，把可复用的连接能力从具体功能中梳理出来。在业务开发之外，我还参与了 SwiftUI 调研、开发 Git hook 工具，并整理技术文档。这些工作分别服务于技术选型、日常协作和后续维护。</p>
 <p>从表盘回到世界时钟，我现在判断一段逻辑适不适合放进公共组件，会先问一个很具体的问题。<strong>如果以后再接入一个完全不同的功能，连接代码需要先认识这个新功能吗？</strong> 如果答案是肯定的，我会重新检查接口里是否夹带了本该由页面或业务作出的决定。</p></div>
+<a class="qa-end" href="#qa">返回问答目录 ↑</a></section>
 
 <nav class="more" aria-label="相关项目"><strong>相关项目</strong><a href="tuya.html">涂鸦智能 · 商用设备 SDK 与交付工具 <span>↗</span></a><a href="mobile-security.html">iOS 安全监测 SDK <span>↗</span></a></nav>
-<div class="actions"><a class="button" href="../index.html#earlier">返回项目列表</a>
+<div class="actions"><a class="button" href="../index.html#projects">返回项目列表</a>
 <a class="button" href="#main">回到顶部 ↑</a></div>
 </article>
 </div>
